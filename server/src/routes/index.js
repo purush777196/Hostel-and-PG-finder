@@ -3,11 +3,15 @@ import healthRoutes from './healthRoutes.js';
 import bookingRoutes from './bookingRoutes.js';
 import reviewRoutes from './reviewRoutes.js';
 import adminRoutes from './adminRoutes.js';
+import propertyRoutes from './propertyRoutes.js';
 
 const router = Router();
 
 // Mount health routes under /api/health
 router.use('/health', healthRoutes);
+
+// Mount property routes under /api/properties
+router.use('/properties', propertyRoutes);
 
 // Mount booking routes under /api/bookings
 router.use('/bookings', bookingRoutes);
@@ -19,4 +23,3 @@ router.use('/reviews', reviewRoutes);
 router.use('/admin', adminRoutes);
 
 export default router;
-
