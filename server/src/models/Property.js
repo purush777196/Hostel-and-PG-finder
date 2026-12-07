@@ -1,5 +1,9 @@
 import mongoose from 'mongoose';
 
+const requiredIfNotDraft = function () {
+  return this.status !== 'draft';
+};
+
 const roomSchema = new mongoose.Schema({
   sharingType: {
     type: String,
@@ -37,12 +41,83 @@ const roomSchema = new mongoose.Schema({
   },
 });
 
+const foodMenuItemSchema = new mongoose.Schema(
+  {
+    day: {
+      type: String,
+      enum: {
+        values: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
+        message: 'day must be one of Mon, Tue, Wed, Thu, Fri, Sat, Sun',
+      },
+      required: [true, 'Day is required for food menu entry'],
+    },
+    breakfast: { type: String, trim: true, default: '' },
+    lunch: { type: String, trim: true, default: '' },
+    dinner: { type: String, trim: true, default: '' },
+  },
+  { _id: false }
+);
+
+const landmarkSchema = new mongoose.Schema(
+  {
+    name: {
+      type: String,
+      required: [true, 'Landmark name is required'],
+      trim: true,
+    },
+    category: {
+      type: String,
+      enum: {
+        values: ['college', 'metro', 'bus_stop', 'hospital', 'market', 'other'],
+        message: 'category must be college, metro, bus_stop, hospital, market, or other',
+      },
+      default: 'other',
+    },
+    distanceKm: {
+      type: Number,
+      required: [true, 'Distance in km is required'],
+      min: [0, 'Distance cannot be negative'],
+    },
+  },
+  { _id: false }
+);
+
+const imageSchema = new mongoose.Schema({
+  url: { type: String, required: true },
+  publicId: { type: String, default: '' },
+  isCover: { type: Boolean, default: false },
+  order: { type: Number, default: 0 },
+});
+
+const verificationDocSchema = new mongoose.Schema({
+  docType: {
+    type: String,
+    enum: {
+      values: ['ownership_proof', 'id_proof', 'electricity_bill', 'other'],
+      message: 'docType must be ownership_proof, id_proof, electricity_bill, or other',
+    },
+    default: 'other',
+  },
+  url: { type: String, required: true },
+  publicId: { type: String, default: '' },
+  uploadedAt: { type: Date, default: Date.now },
+});
+
 const propertySchema = new mongoose.Schema(
   {
     ownerId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',
       required: [true, 'Owner ID is required'],
+      index: true,
+    },
+    status: {
+      type: String,
+      enum: {
+        values: ['draft', 'active', 'paused'],
+        message: 'status must be draft, active, or paused',
+      },
+      default: 'active',
       index: true,
     },
     name: {
@@ -52,8 +127,9 @@ const propertySchema = new mongoose.Schema(
     },
     description: {
       type: String,
-      required: [true, 'Property description is required'],
+      required: [requiredIfNotDraft, 'Property description is required'],
       trim: true,
+      default: '',
     },
     genderType: {
       type: String,
@@ -61,30 +137,34 @@ const propertySchema = new mongoose.Schema(
         values: ['boys', 'girls', 'co-ed'],
         message: 'genderType must be boys, girls, or co-ed',
       },
-      required: [true, 'Gender type is required'],
+      required: [requiredIfNotDraft, 'Gender type is required'],
     },
     location: {
       address: {
         type: String,
-        required: [true, 'Street address is required'],
+        required: [requiredIfNotDraft, 'Street address is required'],
         trim: true,
+        default: '',
       },
       city: {
         type: String,
-        required: [true, 'City is required'],
+        required: [requiredIfNotDraft, 'City is required'],
         trim: true,
         index: true,
+        default: '',
       },
       locality: {
         type: String,
-        required: [true, 'Locality is required'],
+        required: [requiredIfNotDraft, 'Locality is required'],
         trim: true,
         index: true,
+        default: '',
       },
       pincode: {
         type: String,
-        required: [true, 'Pincode is required'],
+        required: [requiredIfNotDraft, 'Pincode is required'],
         trim: true,
+        default: '',
       },
       coordinates: {
         lat: { type: Number },
@@ -93,8 +173,10 @@ const propertySchema = new mongoose.Schema(
     },
     rooms: {
       type: [roomSchema],
+      default: [],
       validate: {
         validator(rooms) {
+          if (this.status === 'draft') return true;
           return Array.isArray(rooms) && rooms.length > 0;
         },
         message: 'At least one room configuration is required',
@@ -108,12 +190,22 @@ const propertySchema = new mongoose.Schema(
       type: [String],
       default: [],
     },
-    images: [
-      {
-        url: { type: String, required: true },
-        publicId: { type: String, default: '' },
-      },
-    ],
+    foodMenu: {
+      type: [foodMenuItemSchema],
+      default: [],
+    },
+    nearbyLandmarks: {
+      type: [landmarkSchema],
+      default: [],
+    },
+    images: {
+      type: [imageSchema],
+      default: [],
+    },
+    verificationDocs: {
+      type: [verificationDocSchema],
+      default: [],
+    },
     isApproved: {
       type: Boolean,
       default: false,
