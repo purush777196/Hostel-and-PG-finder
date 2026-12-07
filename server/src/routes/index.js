@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import healthRoutes from './healthRoutes.js';
+import authRoutes from './authRoutes.js';
 import bookingRoutes from './bookingRoutes.js';
 import reviewRoutes from './reviewRoutes.js';
 import adminRoutes from './adminRoutes.js';
@@ -9,6 +10,9 @@ const router = Router();
 
 // Mount health routes under /api/health
 router.use('/health', healthRoutes);
+
+// Mount authentication routes under /api/auth
+router.use('/auth', authRoutes);
 
 // Mount property routes under /api/properties
 router.use('/properties', propertyRoutes);
