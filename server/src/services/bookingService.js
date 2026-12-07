@@ -8,7 +8,8 @@ const BOOKING_SORTS = new Map([
   ['preferredDate', { preferredDate: 1 }],
 ]);
 
-const resolveBookingSort = (sort) => BOOKING_SORTS.get(sort) || BOOKING_SORTS.get('-createdAt');
+const resolveBookingSort = (sort) =>
+  BOOKING_SORTS.get(sort) || BOOKING_SORTS.get('-createdAt');
 
 const createHttpError = (statusCode, message) => {
   const error = new Error(message);
@@ -134,11 +135,23 @@ export const getOwnerBookings = async (ownerId, query = {}) => {
   const skip = (page - 1) * limit;
 
   const filter = { ownerId };
-  if (query.status) {
-    if (!['pending', 'confirmed', 'rejected', 'cancelled'].includes(query.status)) {
-      throw createHttpError(400, 'Invalid status filter');
-    }
-    filter.status = query.status;
+  switch (query.status) {
+    case 'pending':
+      filter.status = 'pending';
+      break;
+    case 'confirmed':
+      filter.status = 'confirmed';
+      break;
+    case 'rejected':
+      filter.status = 'rejected';
+      break;
+    case 'cancelled':
+      filter.status = 'cancelled';
+      break;
+    default:
+      if (query.status) {
+        throw createHttpError(400, 'Invalid status filter');
+      }
   }
 
   let dbQuery = Booking.find(filter).sort(sort).skip(skip).limit(limit);
@@ -169,13 +182,24 @@ export const getOwnerBookings = async (ownerId, query = {}) => {
  * Update booking status (Owner: confirm/reject; Seeker: cancel).
  * Uses atomic conditional updates to prevent overselling and duplicate bed allocation.
  */
-export const updateBookingStatus = async (bookingId, user, nextStatus) => {
+export const updateBookingStatus = async (bookingId, user, requestedStatus) => {
   if (!isValidObjectId(bookingId)) {
     throw createHttpError(400, 'Invalid booking ID format');
   }
 
-  if (!nextStatus || !['confirmed', 'rejected', 'cancelled'].includes(nextStatus)) {
-    throw createHttpError(400, 'Status must be confirmed, rejected, or cancelled');
+  let nextStatus;
+  switch (requestedStatus) {
+    case 'confirmed':
+      nextStatus = 'confirmed';
+      break;
+    case 'rejected':
+      nextStatus = 'rejected';
+      break;
+    case 'cancelled':
+      nextStatus = 'cancelled';
+      break;
+    default:
+      throw createHttpError(400, 'Status must be confirmed, rejected, or cancelled');
   }
 
   const booking = await Booking.findById(bookingId);
