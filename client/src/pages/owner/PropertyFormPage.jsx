@@ -1,12 +1,17 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
   Check,
+  ChevronDown,
+  ChevronUp,
   ImagePlus,
   Loader2,
+  MapPin,
   Plus,
+  Save,
   Trash2,
+  UtensilsCrossed,
   X,
   AlertCircle,
 } from 'lucide-react';
@@ -16,6 +21,7 @@ import {
   getPropertyById,
   updateProperty,
 } from '../../services/propertyService';
+import { MapPinPicker } from '../../components/owner/MapPinPicker';
 
 const STEPS = [
   { id: 1, title: 'Basic Info & Location' },
@@ -39,6 +45,21 @@ const AMENITY_OPTIONS = [
   'Gym',
 ];
 
+const WEEK_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+const LANDMARK_CATEGORIES = [
+  { value: 'college', label: 'College / University' },
+  { value: 'metro', label: 'Metro Station' },
+  { value: 'bus_stop', label: 'Bus Stop' },
+  { value: 'hospital', label: 'Hospital' },
+  { value: 'market', label: 'Market / Mall' },
+  { value: 'other', label: 'Other' },
+];
+
+const LANDMARK_CATEGORY_LABELS = Object.fromEntries(
+  LANDMARK_CATEGORIES.map((c) => [c.value, c.label])
+);
+
 const MAX_IMAGES = 6;
 const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024;
 const ALLOWED_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
@@ -50,6 +71,27 @@ const createEmptyRoom = () => ({
   totalBeds: '',
   availableBeds: '',
 });
+
+const createEmptyFoodMenu = () =>
+  WEEK_DAYS.map((day) => ({
+    day,
+    breakfast: '',
+    lunch: '',
+    dinner: '',
+  }));
+
+const mergeFoodMenu = (savedMenu = []) => {
+  const byDay = new Map((savedMenu || []).map((item) => [item.day, item]));
+  return WEEK_DAYS.map((day) => {
+    const existing = byDay.get(day);
+    return {
+      day,
+      breakfast: existing?.breakfast || '',
+      lunch: existing?.lunch || '',
+      dinner: existing?.dinner || '',
+    };
+  });
+};
 
 const INITIAL_FORM = {
   name: '',
@@ -65,6 +107,8 @@ const INITIAL_FORM = {
   rooms: [createEmptyRoom()],
   amenities: ['Wi-Fi'],
   houseRules: [],
+  foodMenu: createEmptyFoodMenu(),
+  nearbyLandmarks: [],
 };
 
 export const PropertyFormPage = ({ propertyId, onNavigate }) => {
@@ -72,14 +116,23 @@ export const PropertyFormPage = ({ propertyId, onNavigate }) => {
 
   const [step, setStep] = useState(1);
   const [form, setForm] = useState(INITIAL_FORM);
+  const [originalStatus, setOriginalStatus] = useState('active');
   const [ruleInput, setRuleInput] = useState('');
+  const [foodMenuOpen, setFoodMenuOpen] = useState(false);
+  const [landmarkDraft, setLandmarkDraft] = useState({
+    name: '',
+    category: 'college',
+    distanceKm: '',
+  });
   const [existingImages, setExistingImages] = useState([]);
   const [newFiles, setNewFiles] = useState([]);
   const [newPreviews, setNewPreviews] = useState([]);
 
   const [loadingInitial, setLoadingInitial] = useState(isEditMode);
-  const [submitting, setSubmitting] = useState(false);
+  const [submittingAction, setSubmittingAction] = useState(''); // '' | 'publish' | 'draft'
   const [error, setError] = useState('');
+
+  const submitting = submittingAction !== '';
 
   const navigateTo = useCallback(
     (path) => {
@@ -105,6 +158,7 @@ export const PropertyFormPage = ({ propertyId, onNavigate }) => {
         const prop = res.data;
         if (!active || !prop) return;
 
+        setOriginalStatus(prop.status || 'active');
         setForm({
           name: prop.name || '',
           description: prop.description || '',
@@ -131,7 +185,16 @@ export const PropertyFormPage = ({ propertyId, onNavigate }) => {
               : [createEmptyRoom()],
           amenities: prop.amenities || [],
           houseRules: prop.houseRules || [],
+          foodMenu: mergeFoodMenu(prop.foodMenu),
+          nearbyLandmarks: (prop.nearbyLandmarks || []).map((l) => ({
+            name: l.name || '',
+            category: l.category || 'other',
+            distanceKm: String(l.distanceKm ?? ''),
+          })),
         });
+        if (Array.isArray(prop.foodMenu) && prop.foodMenu.length > 0) {
+          setFoodMenuOpen(true);
+        }
         setExistingImages(prop.images || []);
       } catch (err) {
         if (active) {
@@ -156,6 +219,14 @@ export const PropertyFormPage = ({ propertyId, onNavigate }) => {
     };
   }, [newFiles]);
 
+  const filledMenuDaysCount = useMemo(
+    () =>
+      form.foodMenu.filter(
+        (d) => d.breakfast.trim() || d.lunch.trim() || d.dinner.trim()
+      ).length,
+    [form.foodMenu]
+  );
+
   const updateLocationField = (field, value) => {
     setForm((prev) => ({
       ...prev,
@@ -172,6 +243,16 @@ export const PropertyFormPage = ({ propertyId, onNavigate }) => {
       },
     }));
   };
+
+  const handleMapCoordinatesChange = useCallback(({ lat, lng }) => {
+    setForm((prev) => ({
+      ...prev,
+      location: {
+        ...prev.location,
+        coordinates: { lat: String(lat), lng: String(lng) },
+      },
+    }));
+  }, []);
 
   const updateRoomField = (index, field, value) => {
     setForm((prev) => ({
@@ -225,6 +306,49 @@ export const PropertyFormPage = ({ propertyId, onNavigate }) => {
     setForm((prev) => ({
       ...prev,
       houseRules: prev.houseRules.filter((_, idx) => idx !== index),
+    }));
+  };
+
+  const updateFoodMenuField = (dayIndex, meal, value) => {
+    setForm((prev) => ({
+      ...prev,
+      foodMenu: prev.foodMenu.map((row, idx) =>
+        idx === dayIndex ? { ...row, [meal]: value } : row
+      ),
+    }));
+  };
+
+  const handleAddLandmark = () => {
+    const name = landmarkDraft.name.trim();
+    const distance = Number(landmarkDraft.distanceKm);
+    if (!name) {
+      setError('Please enter a landmark name.');
+      return;
+    }
+    if (!Number.isFinite(distance) || distance < 0) {
+      setError('Please enter a valid non-negative distance in km.');
+      return;
+    }
+
+    setError('');
+    setForm((prev) => ({
+      ...prev,
+      nearbyLandmarks: [
+        ...prev.nearbyLandmarks,
+        {
+          name,
+          category: landmarkDraft.category,
+          distanceKm: String(distance),
+        },
+      ],
+    }));
+    setLandmarkDraft({ name: '', category: landmarkDraft.category, distanceKm: '' });
+  };
+
+  const removeLandmark = (index) => {
+    setForm((prev) => ({
+      ...prev,
+      nearbyLandmarks: prev.nearbyLandmarks.filter((_, idx) => idx !== index),
     }));
   };
 
@@ -316,48 +440,109 @@ export const PropertyFormPage = ({ propertyId, onNavigate }) => {
     setStep((prev) => Math.max(1, prev - 1));
   };
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
+  const buildPayloadForSubmission = (targetStatus) => {
+    const latVal = form.location.coordinates.lat;
+    const lngVal = form.location.coordinates.lng;
 
-    for (const s of [1, 2]) {
-      const validationMsg = validateStep(s);
-      if (validationMsg) {
-        setError(validationMsg);
-        setStep(s);
+    const preparedRooms = form.rooms
+      .filter((r) => {
+        if (targetStatus !== 'draft') return true;
+        return r.monthlyRent !== '' && r.totalBeds !== '' && r.availableBeds !== '';
+      })
+      .map((r) => ({
+        sharingType: r.sharingType,
+        monthlyRent: Number(r.monthlyRent),
+        securityDeposit: Number(r.securityDeposit || 0),
+        totalBeds: Number(r.totalBeds),
+        availableBeds: Number(r.availableBeds),
+      }));
+
+    const preparedFoodMenu = form.foodMenu
+      .filter((row) => row.breakfast.trim() || row.lunch.trim() || row.dinner.trim())
+      .map((row) => ({
+        day: row.day,
+        breakfast: row.breakfast.trim(),
+        lunch: row.lunch.trim(),
+        dinner: row.dinner.trim(),
+      }));
+
+    const preparedLandmarks = form.nearbyLandmarks
+      .filter((l) => l.name.trim() && l.distanceKm !== '')
+      .map((l) => ({
+        name: l.name.trim(),
+        category: l.category || 'other',
+        distanceKm: Number(l.distanceKm),
+      }));
+
+    return {
+      status: targetStatus,
+      name: form.name.trim(),
+      description: form.description.trim(),
+      genderType: form.genderType,
+      location: {
+        address: form.location.address.trim(),
+        city: form.location.city.trim(),
+        locality: form.location.locality.trim(),
+        pincode: form.location.pincode.trim(),
+        ...(latVal !== '' && lngVal !== ''
+          ? { coordinates: { lat: Number(latVal), lng: Number(lngVal) } }
+          : {}),
+      },
+      rooms: preparedRooms,
+      amenities: form.amenities,
+      houseRules: form.houseRules,
+      foodMenu: preparedFoodMenu,
+      nearbyLandmarks: preparedLandmarks,
+    };
+  };
+
+  const submitListing = async (mode) => {
+    const isDraftSave = mode === 'draft';
+
+    if (isDraftSave) {
+      if (!form.name.trim()) {
+        setError('Property name is required even when saving a draft.');
+        setStep(1);
         return;
+      }
+      // Validate partially filled rooms if the owner entered complete room values
+      for (let i = 0; i < form.rooms.length; i += 1) {
+        const r = form.rooms[i];
+        const hasAny = r.monthlyRent !== '' || r.totalBeds !== '' || r.availableBeds !== '';
+        const hasAll = r.monthlyRent !== '' && r.totalBeds !== '' && r.availableBeds !== '';
+        if (hasAny && !hasAll) {
+          setError(`Room #${i + 1}: Fill in rent, total beds, and available beds or clear it before saving.`);
+          setStep(2);
+          return;
+        }
+        if (hasAll && Number(r.availableBeds) > Number(r.totalBeds)) {
+          setError(`Room #${i + 1}: Available beds cannot exceed total beds.`);
+          setStep(2);
+          return;
+        }
+      }
+    } else {
+      for (const s of [1, 2]) {
+        const validationMsg = validateStep(s);
+        if (validationMsg) {
+          setError(validationMsg);
+          setStep(s);
+          return;
+        }
       }
     }
 
-    setSubmitting(true);
+    const targetStatus = isDraftSave
+      ? 'draft'
+      : isEditMode && originalStatus === 'paused'
+      ? 'paused'
+      : 'active';
+
+    setSubmittingAction(mode);
     setError('');
 
     try {
-      const latVal = form.location.coordinates.lat;
-      const lngVal = form.location.coordinates.lng;
-      const cleanPayload = {
-        name: form.name.trim(),
-        description: form.description.trim(),
-        genderType: form.genderType,
-        location: {
-          address: form.location.address.trim(),
-          city: form.location.city.trim(),
-          locality: form.location.locality.trim(),
-          pincode: form.location.pincode.trim(),
-          ...(latVal !== '' && lngVal !== ''
-            ? { coordinates: { lat: Number(latVal), lng: Number(lngVal) } }
-            : {}),
-        },
-        rooms: form.rooms.map((r) => ({
-          sharingType: r.sharingType,
-          monthlyRent: Number(r.monthlyRent),
-          securityDeposit: Number(r.securityDeposit || 0),
-          totalBeds: Number(r.totalBeds),
-          availableBeds: Number(r.availableBeds),
-        })),
-        amenities: form.amenities,
-        houseRules: form.houseRules,
-      };
-
+      const cleanPayload = buildPayloadForSubmission(targetStatus);
       const formData = buildPropertyFormData(
         cleanPayload,
         newFiles,
@@ -374,8 +559,13 @@ export const PropertyFormPage = ({ propertyId, onNavigate }) => {
     } catch (err) {
       setError(err.message || 'Failed to save property listing.');
     } finally {
-      setSubmitting(false);
+      setSubmittingAction('');
     }
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    await submitListing('publish');
   };
 
   if (loadingInitial) {
@@ -390,7 +580,7 @@ export const PropertyFormPage = ({ propertyId, onNavigate }) => {
   return (
     <div className="max-w-4xl mx-auto space-y-6">
       {/* Top Bar */}
-      <div className="flex items-center justify-between gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <button
             type="button"
@@ -400,9 +590,16 @@ export const PropertyFormPage = ({ propertyId, onNavigate }) => {
             <ArrowLeft className="w-3.5 h-3.5" />
             <span>Back to Owner Dashboard</span>
           </button>
-          <h1 className="text-2xl sm:text-3xl font-bold text-slate-900">
-            {isEditMode ? 'Edit PG Listing' : 'Add New PG Listing'}
-          </h1>
+          <div className="flex items-center gap-3">
+            <h1 className="text-2xl sm:text-3xl font-bold text-slate-900">
+              {isEditMode ? 'Edit PG Listing' : 'Add New PG Listing'}
+            </h1>
+            {isEditMode && originalStatus === 'draft' && (
+              <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200">
+                Draft
+              </span>
+            )}
+          </div>
         </div>
       </div>
 
@@ -413,28 +610,34 @@ export const PropertyFormPage = ({ propertyId, onNavigate }) => {
             const isCompleted = step > item.id;
             const isCurrent = step === item.id;
             return (
-              <li
-                key={item.id}
-                className={`flex items-center gap-2.5 p-2 rounded-xl border text-xs font-semibold transition-colors ${
-                  isCurrent
-                    ? 'bg-indigo-50 border-indigo-200 text-indigo-700'
-                    : isCompleted
-                    ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
-                    : 'bg-slate-50 border-slate-100 text-slate-400'
-                }`}
-              >
-                <span
-                  className={`w-6 h-6 rounded-full flex items-center justify-center text-xs flex-shrink-0 ${
+              <li key={item.id}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setError('');
+                    setStep(item.id);
+                  }}
+                  className={`w-full flex items-center gap-2.5 p-2 rounded-xl border text-xs font-semibold transition-colors text-left ${
                     isCurrent
-                      ? 'bg-indigo-600 text-white'
+                      ? 'bg-indigo-50 border-indigo-200 text-indigo-700'
                       : isCompleted
-                      ? 'bg-emerald-600 text-white'
-                      : 'bg-slate-200 text-slate-600'
+                      ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                      : 'bg-slate-50 border-slate-100 text-slate-500 hover:bg-slate-100'
                   }`}
                 >
-                  {isCompleted ? <Check className="w-3.5 h-3.5" /> : item.id}
-                </span>
-                <span className="truncate">{item.title}</span>
+                  <span
+                    className={`w-6 h-6 rounded-full flex items-center justify-center text-xs flex-shrink-0 ${
+                      isCurrent
+                        ? 'bg-indigo-600 text-white'
+                        : isCompleted
+                        ? 'bg-emerald-600 text-white'
+                        : 'bg-slate-200 text-slate-600'
+                    }`}
+                  >
+                    {isCompleted ? <Check className="w-3.5 h-3.5" /> : item.id}
+                  </span>
+                  <span className="truncate">{item.title}</span>
+                </button>
               </li>
             );
           })}
@@ -580,6 +783,17 @@ export const PropertyFormPage = ({ propertyId, onNavigate }) => {
                   className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
                 />
               </div>
+
+              <div className="sm:col-span-2 pt-2">
+                <label className="block text-xs font-semibold text-slate-700 mb-2">
+                  Map Pin Location
+                </label>
+                <MapPinPicker
+                  lat={form.location.coordinates.lat}
+                  lng={form.location.coordinates.lng}
+                  onChange={handleMapCoordinatesChange}
+                />
+              </div>
             </div>
           </div>
         )}
@@ -706,7 +920,7 @@ export const PropertyFormPage = ({ propertyId, onNavigate }) => {
           </div>
         )}
 
-        {/* STEP 3: Amenities & Rules */}
+        {/* STEP 3: Amenities, Rules, Food Menu & Landmarks */}
         {step === 3 && (
           <div className="space-y-6">
             <div>
@@ -740,6 +954,7 @@ export const PropertyFormPage = ({ propertyId, onNavigate }) => {
               </div>
             </div>
 
+            {/* House Rules */}
             <div className="pt-4 border-t border-slate-100">
               <h2 className="text-lg font-bold text-slate-900 mb-1">House Rules</h2>
               <p className="text-xs text-slate-500 mb-3">
@@ -781,6 +996,175 @@ export const PropertyFormPage = ({ propertyId, onNavigate }) => {
                         type="button"
                         onClick={() => removeRule(idx)}
                         aria-label="Remove house rule"
+                        className="text-slate-400 hover:text-rose-600"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+
+            {/* Collapsible Weekly Food Menu */}
+            <div className="pt-4 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setFoodMenuOpen((prev) => !prev)}
+                className="w-full flex items-center justify-between gap-3 p-4 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 transition-colors text-left"
+              >
+                <div className="flex items-center gap-3">
+                  <div className="p-2 rounded-lg bg-amber-100 text-amber-700">
+                    <UtensilsCrossed className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-bold text-slate-900">
+                      Weekly Food Menu (Optional)
+                    </h3>
+                    <p className="text-xs text-slate-500">
+                      {filledMenuDaysCount > 0
+                        ? `${filledMenuDaysCount} day(s) configured`
+                        : 'Add Mon–Sun breakfast, lunch, and dinner details'}
+                    </p>
+                  </div>
+                </div>
+                {foodMenuOpen ? (
+                  <ChevronUp className="w-5 h-5 text-slate-500" />
+                ) : (
+                  <ChevronDown className="w-5 h-5 text-slate-500" />
+                )}
+              </button>
+
+              {foodMenuOpen && (
+                <div className="mt-3 overflow-x-auto rounded-xl border border-slate-200">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="bg-slate-50 border-b border-slate-200 text-slate-600">
+                        <th className="py-2.5 px-3 font-semibold w-16">Day</th>
+                        <th className="py-2.5 px-3 font-semibold">Breakfast</th>
+                        <th className="py-2.5 px-3 font-semibold">Lunch</th>
+                        <th className="py-2.5 px-3 font-semibold">Dinner</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {form.foodMenu.map((row, idx) => (
+                        <tr key={row.day}>
+                          <td className="py-2 px-3 font-bold text-slate-700">{row.day}</td>
+                          <td className="py-2 px-2">
+                            <input
+                              type="text"
+                              value={row.breakfast}
+                              onChange={(e) =>
+                                updateFoodMenuField(idx, 'breakfast', e.target.value)
+                              }
+                              placeholder="e.g., Idli & Sambar"
+                              className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                            />
+                          </td>
+                          <td className="py-2 px-2">
+                            <input
+                              type="text"
+                              value={row.lunch}
+                              onChange={(e) =>
+                                updateFoodMenuField(idx, 'lunch', e.target.value)
+                              }
+                              placeholder="e.g., Rice, Dal, Sabzi"
+                              className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                            />
+                          </td>
+                          <td className="py-2 px-2">
+                            <input
+                              type="text"
+                              value={row.dinner}
+                              onChange={(e) =>
+                                updateFoodMenuField(idx, 'dinner', e.target.value)
+                              }
+                              placeholder="e.g., Chapati & Paneer"
+                              className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                            />
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+
+            {/* Dynamic Nearby Landmarks Builder */}
+            <div className="pt-4 border-t border-slate-100">
+              <div className="flex items-center gap-2 mb-1">
+                <MapPin className="w-4 h-4 text-indigo-600" />
+                <h2 className="text-lg font-bold text-slate-900">Nearby Landmarks</h2>
+              </div>
+              <p className="text-xs text-slate-500 mb-3">
+                Help tenants gauge commute distance to colleges, metro stations, and hospitals.
+              </p>
+
+              <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+                <input
+                  type="text"
+                  value={landmarkDraft.name}
+                  onChange={(e) =>
+                    setLandmarkDraft((prev) => ({ ...prev, name: e.target.value }))
+                  }
+                  placeholder="Landmark name (e.g., Indiranagar Metro)"
+                  className="sm:col-span-5 px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+                <select
+                  value={landmarkDraft.category}
+                  onChange={(e) =>
+                    setLandmarkDraft((prev) => ({ ...prev, category: e.target.value }))
+                  }
+                  className="sm:col-span-3 px-3 py-2.5 text-sm border border-slate-300 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                >
+                  {LANDMARK_CATEGORIES.map((cat) => (
+                    <option key={cat.value} value={cat.value}>
+                      {cat.label}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  type="number"
+                  min="0"
+                  step="0.1"
+                  value={landmarkDraft.distanceKm}
+                  onChange={(e) =>
+                    setLandmarkDraft((prev) => ({ ...prev, distanceKm: e.target.value }))
+                  }
+                  placeholder="Distance (km)"
+                  className="sm:col-span-2 px-3 py-2.5 text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+                <button
+                  type="button"
+                  onClick={handleAddLandmark}
+                  className="sm:col-span-2 inline-flex items-center justify-center gap-1 px-4 py-2.5 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl transition-colors"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>Add</span>
+                </button>
+              </div>
+
+              {form.nearbyLandmarks.length > 0 && (
+                <ul className="mt-3 space-y-2">
+                  {form.nearbyLandmarks.map((landmark, idx) => (
+                    <li
+                      key={`${landmark.name}-${idx}`}
+                      className="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm"
+                    >
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-semibold text-slate-800">{landmark.name}</span>
+                        <span className="text-xs px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">
+                          {LANDMARK_CATEGORY_LABELS[landmark.category] || landmark.category}
+                        </span>
+                        <span className="text-xs text-slate-500">
+                          {landmark.distanceKm} km away
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => removeLandmark(idx)}
+                        aria-label="Remove landmark"
                         className="text-slate-400 hover:text-rose-600"
                       >
                         <X className="w-4 h-4" />
@@ -874,22 +1258,24 @@ export const PropertyFormPage = ({ propertyId, onNavigate }) => {
             <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600 space-y-1">
               <p className="font-bold text-slate-800 text-sm">Listing Summary</p>
               <p>
-                <strong>Name:</strong> {form.name} ({form.genderType})
+                <strong>Name:</strong> {form.name || '—'} ({form.genderType})
               </p>
               <p>
-                <strong>Location:</strong> {form.location.address}, {form.location.locality},{' '}
-                {form.location.city} - {form.location.pincode}
+                <strong>Location:</strong> {form.location.address || '—'},{' '}
+                {form.location.locality || '—'}, {form.location.city || '—'} -{' '}
+                {form.location.pincode || '—'}
               </p>
               <p>
                 <strong>Rooms:</strong> {form.rooms.length} sharing option(s) &bull;{' '}
-                <strong>Amenities:</strong> {form.amenities.length} selected
+                <strong>Amenities:</strong> {form.amenities.length} selected &bull;{' '}
+                <strong>Landmarks:</strong> {form.nearbyLandmarks.length} added
               </p>
             </div>
           </div>
         )}
 
         {/* Navigation Footer */}
-        <div className="pt-4 border-t border-slate-100 flex items-center justify-between gap-3">
+        <div className="pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
           {step > 1 ? (
             <button
               type="button"
@@ -904,25 +1290,46 @@ export const PropertyFormPage = ({ propertyId, onNavigate }) => {
             <div />
           )}
 
-          {step < STEPS.length ? (
+          <div className="flex flex-wrap items-center gap-2.5">
             <button
               type="button"
-              onClick={handleNext}
-              className="inline-flex items-center gap-1.5 px-5 py-2.5 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-sm transition-colors"
-            >
-              <span>Next Step</span>
-              <ArrowRight className="w-4 h-4" />
-            </button>
-          ) : (
-            <button
-              type="submit"
+              onClick={() => submitListing('draft')}
               disabled={submitting}
-              className="inline-flex items-center gap-2 px-6 py-2.5 text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl shadow-sm transition-colors disabled:opacity-60"
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 text-sm font-semibold text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded-xl transition-colors disabled:opacity-60"
             >
-              {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
-              <span>{isEditMode ? 'Save Changes' : 'Publish PG Listing'}</span>
+              {submittingAction === 'draft' ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <Save className="w-4 h-4" />
+              )}
+              <span>Save as Draft</span>
             </button>
-          )}
+
+            {step < STEPS.length ? (
+              <button
+                type="button"
+                onClick={handleNext}
+                disabled={submitting}
+                className="inline-flex items-center gap-1.5 px-5 py-2.5 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-sm transition-colors disabled:opacity-60"
+              >
+                <span>Next Step</span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            ) : (
+              <button
+                type="submit"
+                disabled={submitting}
+                className="inline-flex items-center gap-2 px-6 py-2.5 text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl shadow-sm transition-colors disabled:opacity-60"
+              >
+                {submittingAction === 'publish' && <Loader2 className="w-4 h-4 animate-spin" />}
+                <span>
+                  {isEditMode && originalStatus !== 'draft'
+                    ? 'Save Changes'
+                    : 'Publish PG'}
+                </span>
+              </button>
+            )}
+          </div>
         </div>
       </form>
     </div>

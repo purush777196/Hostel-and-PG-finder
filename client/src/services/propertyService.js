@@ -7,13 +7,20 @@ import api from './api';
 export const buildPropertyFormData = (propertyData, newFiles = [], existingImages = null) => {
   const formData = new FormData();
 
-  formData.append('name', propertyData.name.trim());
-  formData.append('description', propertyData.description.trim());
-  formData.append('genderType', propertyData.genderType);
-  formData.append('location', JSON.stringify(propertyData.location));
-  formData.append('rooms', JSON.stringify(propertyData.rooms));
+  if (propertyData.status) {
+    formData.append('status', propertyData.status);
+  }
+  formData.append('name', (propertyData.name || '').trim());
+  formData.append('description', (propertyData.description || '').trim());
+  if (propertyData.genderType) {
+    formData.append('genderType', propertyData.genderType);
+  }
+  formData.append('location', JSON.stringify(propertyData.location || {}));
+  formData.append('rooms', JSON.stringify(propertyData.rooms || []));
   formData.append('amenities', JSON.stringify(propertyData.amenities || []));
   formData.append('houseRules', JSON.stringify(propertyData.houseRules || []));
+  formData.append('foodMenu', JSON.stringify(propertyData.foodMenu || []));
+  formData.append('nearbyLandmarks', JSON.stringify(propertyData.nearbyLandmarks || []));
 
   if (existingImages !== null) {
     formData.append('existingImages', JSON.stringify(existingImages));
