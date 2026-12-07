@@ -1,6 +1,15 @@
 import mongoose from 'mongoose';
 import Booking from '../models/Booking.js';
 
+const BOOKING_SORTS = new Map([
+  ['-createdAt', { createdAt: -1 }],
+  ['createdAt', { createdAt: 1 }],
+  ['-preferredDate', { preferredDate: -1 }],
+  ['preferredDate', { preferredDate: 1 }],
+]);
+
+const resolveBookingSort = (sort) => BOOKING_SORTS.get(sort) || BOOKING_SORTS.get('-createdAt');
+
 const createHttpError = (statusCode, message) => {
   const error = new Error(message);
   error.statusCode = statusCode;
@@ -91,7 +100,7 @@ export const createBooking = async (seekerId, payload) => {
 export const getSeekerBookings = async (seekerId, query = {}) => {
   const page = Math.max(1, parseInt(query.page, 10) || 1);
   const limit = Math.min(50, Math.max(1, parseInt(query.limit, 10) || 10));
-  const sort = query.sort || '-createdAt';
+  const sort = resolveBookingSort(query.sort);
   const skip = (page - 1) * limit;
 
   let dbQuery = Booking.find({ seekerId }).sort(sort).skip(skip).limit(limit);
@@ -121,7 +130,7 @@ export const getSeekerBookings = async (seekerId, query = {}) => {
 export const getOwnerBookings = async (ownerId, query = {}) => {
   const page = Math.max(1, parseInt(query.page, 10) || 1);
   const limit = Math.min(50, Math.max(1, parseInt(query.limit, 10) || 10));
-  const sort = query.sort || '-createdAt';
+  const sort = resolveBookingSort(query.sort);
   const skip = (page - 1) * limit;
 
   const filter = { ownerId };

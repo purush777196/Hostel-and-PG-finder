@@ -400,7 +400,8 @@ export const updateProperty = async (req, res, next) => {
         });
     }
 
-    const incomingCount = Array.isArray(req.files) ? req.files.length : 0;
+    const uploadedFiles = Array.isArray(req.files) ? req.files : [];
+    const incomingCount = uploadedFiles.length;
     if (currentImages.length + incomingCount > MAX_PROPERTY_IMAGES) {
       throw createHttpError(`A property can have at most ${MAX_PROPERTY_IMAGES} images.`, 400);
     }
@@ -409,8 +410,8 @@ export const updateProperty = async (req, res, next) => {
     const metaList = Array.isArray(imageMeta) ? imageMeta : [];
 
     if (incomingCount > 0) {
-      for (let i = 0; i < req.files.length; i += 1) {
-        const file = req.files[i];
+      for (let i = 0; i < uploadedFiles.length; i += 1) {
+        const file = uploadedFiles[i];
         const uploaded = await uploadToCloudinary(file.buffer);
         const meta = metaList[i] || {};
         newlyUploaded.push({
