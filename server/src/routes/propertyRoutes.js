@@ -3,6 +3,7 @@ import { tempOwnerAuth } from '../middleware/tempOwnerAuth.js';
 import { validateObjectId } from '../middleware/validateObjectId.js';
 import { validatePropertyPayload } from '../middleware/validatePropertyPayload.js';
 import { validateBedUpdate } from '../middleware/validateBedUpdate.js';
+import { validateStatusUpdate } from '../middleware/validateStatusUpdate.js';
 import { uploadPropertyImages, uploadVerificationDocs } from '../services/uploadService.js';
 import {
   createProperty,
@@ -31,7 +32,13 @@ router.put(
   validatePropertyPayload,
   updateProperty
 );
-router.patch('/:id/status', tempOwnerAuth, validateObjectId('id'), updatePropertyStatus);
+router.patch(
+  '/:id/status',
+  tempOwnerAuth,
+  validateObjectId('id'),
+  validateStatusUpdate,
+  updatePropertyStatus
+);
 router.patch(
   '/:id/beds',
   tempOwnerAuth,
