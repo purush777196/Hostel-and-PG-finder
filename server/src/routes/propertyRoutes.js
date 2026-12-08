@@ -4,6 +4,7 @@ import { validateObjectId } from '../middleware/validateObjectId.js';
 import { validatePropertyPayload } from '../middleware/validatePropertyPayload.js';
 import { validateBedUpdate } from '../middleware/validateBedUpdate.js';
 import { validateStatusUpdate } from '../middleware/validateStatusUpdate.js';
+import { validateVerificationDoc } from '../middleware/validateVerificationDoc.js';
 import { uploadPropertyImages, uploadVerificationDocs } from '../services/uploadService.js';
 import {
   createProperty,
@@ -46,7 +47,14 @@ router.patch(
   validateBedUpdate,
   updateBedAvailability
 );
-router.post('/:id/verification-docs', tempOwnerAuth, uploadVerificationDocs, addVerificationDocs);
+router.post(
+  '/:id/verification-docs',
+  tempOwnerAuth,
+  validateObjectId('id'),
+  uploadVerificationDocs,
+  validateVerificationDoc,
+  addVerificationDocs
+);
 router.delete('/:id/verification-docs/:docId', tempOwnerAuth, deleteVerificationDoc);
 router.delete('/:id', tempOwnerAuth, validateObjectId('id'), deleteProperty);
 
