@@ -6,6 +6,10 @@ import {
   MAX_PROPERTY_IMAGES,
 } from '../services/uploadService.js';
 import { aggregateOwnerAnalytics } from '../utils/propertyStats.js';
+import {
+  buildPropertyFilterQuery,
+  buildPropertySortOption,
+} from '../utils/propertyQueryBuilder.js';
 
 const VALID_STATUSES = ['draft', 'active', 'paused'];
 const VALID_DOC_TYPES = ['ownership_proof', 'id_proof', 'electricity_bill', 'other'];
@@ -215,7 +219,11 @@ export const createProperty = async (req, res, next) => {
  */
 export const getMyProperties = async (req, res, next) => {
   try {
-    const properties = await Property.find({ ownerId: req.user.id }).sort({ createdAt: -1 });
+    const filter = buildPropertyFilterQuery(req.query, { publicOnly: false });
+    filter.ownerId = req.user.id;
+    const sort = buildPropertySortOption(req.query?.sortBy);
+
+    const properties = await Property.find(filter).sort(sort);
     return res.status(200).json({
       success: true,
       count: properties.length,
