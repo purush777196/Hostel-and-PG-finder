@@ -5,6 +5,7 @@ import {
   deleteFromCloudinary,
   MAX_PROPERTY_IMAGES,
 } from '../services/uploadService.js';
+import { aggregateOwnerAnalytics } from '../utils/propertyStats.js';
 
 const VALID_STATUSES = ['draft', 'active', 'paused'];
 const VALID_DOC_TYPES = ['ownership_proof', 'id_proof', 'electricity_bill', 'other'];
@@ -232,71 +233,11 @@ export const getMyProperties = async (req, res, next) => {
 export const getOwnerAnalytics = async (req, res, next) => {
   try {
     const properties = await Property.find({ ownerId: req.user.id }).sort({ createdAt: -1 });
-
-    let activeListings = 0;
-    let pausedListings = 0;
-    let draftListings = 0;
-    let totalBeds = 0;
-    let occupiedBeds = 0;
-    let estimatedMonthlyRevenue = 0;
-
-    const propertyBreakdown = properties.map((prop) => {
-      const propStatus = prop.status || 'active';
-      if (propStatus === 'active') activeListings += 1;
-      else if (propStatus === 'paused') pausedListings += 1;
-      else if (propStatus === 'draft') draftListings += 1;
-
-      let propTotalBeds = 0;
-      let propAvailableBeds = 0;
-      let propOccupiedBeds = 0;
-      let propRevenue = 0;
-
-      for (const room of prop.rooms || []) {
-        const roomTotal = Number(room.totalBeds || 0);
-        const roomAvailable = Number(room.availableBeds || 0);
-        const roomOccupied = Math.max(0, roomTotal - roomAvailable);
-        const rent = Number(room.monthlyRent || 0);
-
-        propTotalBeds += roomTotal;
-        propAvailableBeds += roomAvailable;
-        propOccupiedBeds += roomOccupied;
-        propRevenue += roomOccupied * rent;
-      }
-
-      totalBeds += propTotalBeds;
-      occupiedBeds += propOccupiedBeds;
-      estimatedMonthlyRevenue += propRevenue;
-
-      return {
-        _id: prop._id,
-        name: prop.name,
-        status: propStatus,
-        isApproved: Boolean(prop.isApproved),
-        totalBeds: propTotalBeds,
-        availableBeds: propAvailableBeds,
-        occupiedBeds: propOccupiedBeds,
-        occupancyRate:
-          propTotalBeds > 0 ? Number(((propOccupiedBeds / propTotalBeds) * 100).toFixed(1)) : 0,
-        estimatedMonthlyRevenue: propRevenue,
-      };
-    });
-
-    const occupancyRate =
-      totalBeds > 0 ? Number(((occupiedBeds / totalBeds) * 100).toFixed(1)) : 0;
+    const analytics = aggregateOwnerAnalytics(properties);
 
     return res.status(200).json({
       success: true,
-      data: {
-        totalProperties: properties.length,
-        activeListings,
-        pausedListings,
-        draftListings,
-        totalBeds,
-        occupiedBeds,
-        occupancyRate,
-        estimatedMonthlyRevenue,
-        properties: propertyBreakdown,
-      },
+      data: analytics,
     });
   } catch (error) {
     return next(error);
