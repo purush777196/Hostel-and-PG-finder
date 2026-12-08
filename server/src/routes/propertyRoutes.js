@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import rateLimit from 'express-rate-limit';
 import { tempOwnerAuth } from '../middleware/tempOwnerAuth.js';
 import { validateObjectId } from '../middleware/validateObjectId.js';
 import { validatePropertyPayload } from '../middleware/validatePropertyPayload.js';
@@ -17,6 +18,15 @@ import {
 } from '../controllers/propertyController.js';
 
 const router = Router();
+
+router.use(
+  rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 100,
+    standardHeaders: true,
+    legacyHeaders: false,
+  })
+);
 
 router.post('/', tempOwnerAuth, uploadPropertyImages, validatePropertyPayload, createProperty);
 router.get('/my-listings', tempOwnerAuth, getMyProperties);
