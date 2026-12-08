@@ -2,6 +2,7 @@ import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import { tempOwnerAuth } from '../middleware/tempOwnerAuth.js';
 import { validateObjectId } from '../middleware/validateObjectId.js';
+import { validatePropertyPayload } from '../middleware/validatePropertyPayload.js';
 import { uploadPropertyImages, uploadVerificationDocs } from '../services/uploadService.js';
 import {
   createProperty,
@@ -27,11 +28,18 @@ router.use(
   })
 );
 
-router.post('/', tempOwnerAuth, uploadPropertyImages, createProperty);
+router.post('/', tempOwnerAuth, uploadPropertyImages, validatePropertyPayload, createProperty);
 router.get('/my-listings', tempOwnerAuth, getMyProperties);
 router.get('/analytics', tempOwnerAuth, getOwnerAnalytics);
 router.get('/:id', validateObjectId('id'), getPropertyById);
-router.put('/:id', tempOwnerAuth, validateObjectId('id'), uploadPropertyImages, updateProperty);
+router.put(
+  '/:id',
+  tempOwnerAuth,
+  validateObjectId('id'),
+  uploadPropertyImages,
+  validatePropertyPayload,
+  updateProperty
+);
 router.patch('/:id/status', tempOwnerAuth, validateObjectId('id'), updatePropertyStatus);
 router.patch('/:id/beds', tempOwnerAuth, validateObjectId('id'), updateBedAvailability);
 router.post('/:id/verification-docs', tempOwnerAuth, uploadVerificationDocs, addVerificationDocs);
