@@ -5,6 +5,7 @@ import { validatePropertyPayload } from '../middleware/validatePropertyPayload.j
 import { validateBedUpdate } from '../middleware/validateBedUpdate.js';
 import { validateStatusUpdate } from '../middleware/validateStatusUpdate.js';
 import { validateVerificationDoc } from '../middleware/validateVerificationDoc.js';
+import { validatePagination } from '../middleware/validatePagination.js';
 import { uploadPropertyImages, uploadVerificationDocs } from '../services/uploadService.js';
 import {
   createProperty,
@@ -22,7 +23,7 @@ import {
 const router = Router();
 
 router.post('/', tempOwnerAuth, uploadPropertyImages, validatePropertyPayload, createProperty);
-router.get('/my-listings', tempOwnerAuth, getMyProperties);
+router.get('/my-listings', tempOwnerAuth, validatePagination(), getMyProperties);
 router.get('/analytics', tempOwnerAuth, getOwnerAnalytics);
 router.get('/:id', validateObjectId('id'), getPropertyById);
 router.put(
