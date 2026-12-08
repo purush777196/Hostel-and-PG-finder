@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { tempOwnerAuth } from '../middleware/tempOwnerAuth.js';
+import { validateObjectId } from '../middleware/validateObjectId.js';
 import { uploadPropertyImages, uploadVerificationDocs } from '../services/uploadService.js';
 import {
   createProperty,
@@ -19,12 +20,12 @@ const router = Router();
 router.post('/', tempOwnerAuth, uploadPropertyImages, createProperty);
 router.get('/my-listings', tempOwnerAuth, getMyProperties);
 router.get('/analytics', tempOwnerAuth, getOwnerAnalytics);
-router.get('/:id', getPropertyById);
-router.put('/:id', tempOwnerAuth, uploadPropertyImages, updateProperty);
-router.patch('/:id/status', tempOwnerAuth, updatePropertyStatus);
-router.patch('/:id/beds', tempOwnerAuth, updateBedAvailability);
+router.get('/:id', validateObjectId('id'), getPropertyById);
+router.put('/:id', tempOwnerAuth, validateObjectId('id'), uploadPropertyImages, updateProperty);
+router.patch('/:id/status', tempOwnerAuth, validateObjectId('id'), updatePropertyStatus);
+router.patch('/:id/beds', tempOwnerAuth, validateObjectId('id'), updateBedAvailability);
 router.post('/:id/verification-docs', tempOwnerAuth, uploadVerificationDocs, addVerificationDocs);
 router.delete('/:id/verification-docs/:docId', tempOwnerAuth, deleteVerificationDoc);
-router.delete('/:id', tempOwnerAuth, deleteProperty);
+router.delete('/:id', tempOwnerAuth, validateObjectId('id'), deleteProperty);
 
 export default router;
