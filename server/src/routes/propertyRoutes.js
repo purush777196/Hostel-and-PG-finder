@@ -3,6 +3,7 @@ import rateLimit from 'express-rate-limit';
 import { tempOwnerAuth } from '../middleware/tempOwnerAuth.js';
 import { validateObjectId } from '../middleware/validateObjectId.js';
 import { validatePropertyPayload } from '../middleware/validatePropertyPayload.js';
+import { validateBedUpdate } from '../middleware/validateBedUpdate.js';
 import { uploadPropertyImages, uploadVerificationDocs } from '../services/uploadService.js';
 import {
   createProperty,
@@ -41,7 +42,13 @@ router.put(
   updateProperty
 );
 router.patch('/:id/status', tempOwnerAuth, validateObjectId('id'), updatePropertyStatus);
-router.patch('/:id/beds', tempOwnerAuth, validateObjectId('id'), updateBedAvailability);
+router.patch(
+  '/:id/beds',
+  tempOwnerAuth,
+  validateObjectId('id'),
+  validateBedUpdate,
+  updateBedAvailability
+);
 router.post('/:id/verification-docs', tempOwnerAuth, uploadVerificationDocs, addVerificationDocs);
 router.delete('/:id/verification-docs/:docId', tempOwnerAuth, deleteVerificationDoc);
 router.delete('/:id', tempOwnerAuth, validateObjectId('id'), deleteProperty);
