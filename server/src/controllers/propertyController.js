@@ -10,6 +10,7 @@ import {
   buildPropertyFilterQuery,
   buildPropertySortOption,
 } from '../utils/propertyQueryBuilder.js';
+import { buildPaginationMeta } from '../utils/paginationResponse.js';
 
 const VALID_STATUSES = ['draft', 'active', 'paused'];
 const VALID_DOC_TYPES = ['ownership_proof', 'id_proof', 'electricity_bill', 'other'];
@@ -222,11 +223,16 @@ export const getMyProperties = async (req, res, next) => {
     const filter = buildPropertyFilterQuery(req.query, { publicOnly: false });
     filter.ownerId = req.user.id;
     const sort = buildPropertySortOption(req.query?.sortBy);
+    const { page = 1, limit = 10, skip = 0 } = req.pagination || {};
 
-    const properties = await Property.find(filter).sort(sort);
+    const allProperties = await Property.find(filter).sort(sort);
+    const total = allProperties.length;
+    const properties = req.pagination ? allProperties.slice(skip, skip + limit) : allProperties;
+
     return res.status(200).json({
       success: true,
       count: properties.length,
+      pagination: buildPaginationMeta({ page, limit, totalItems: total }),
       data: properties,
     });
   } catch (error) {
