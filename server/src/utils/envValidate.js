@@ -5,6 +5,7 @@
  */
 export const validateEnv = () => {
   const warnings = [];
+  const missingRequired = [];
   const validNodeEnvs = ['development', 'test', 'production'];
 
   const nodeEnv = process.env.NODE_ENV || 'development';
@@ -27,16 +28,30 @@ export const validateEnv = () => {
     warnings.push('MONGODB_URI is not set. Database operations will be disabled.');
   }
 
-  if (warnings.length > 0 && process.env.NODE_ENV !== 'test') {
+  if (!process.env.JWT_SECRET) {
+    missingRequired.push('JWT_SECRET');
+    warnings.push('JWT_SECRET is required for signing and verifying authentication tokens.');
+  }
+
+  if (!process.env.JWT_EXPIRES_IN) {
+    missingRequired.push('JWT_EXPIRES_IN');
+    warnings.push('JWT_EXPIRES_IN is required (e.g., "7d").');
+  }
+
+  if (warnings.length > 0 && nodeEnv !== 'test') {
     console.log('[Env Validation] Notice:');
     warnings.forEach((w) => console.warn(`  - ${w}`));
   }
 
+  if (nodeEnv === 'production' && missingRequired.length > 0) {
+    throw new Error(`Missing required environment variables: ${missingRequired.join(', ')}`);
+  }
+
   return {
-    isValid: true,
+    isValid: nodeEnv !== 'production' || missingRequired.length === 0,
     warnings,
+    missingRequired,
   };
 };
 
 export default validateEnv;
-
