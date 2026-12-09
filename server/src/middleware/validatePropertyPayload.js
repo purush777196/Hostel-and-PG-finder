@@ -1,3 +1,5 @@
+import { isValidCoordinates } from '../utils/geoUtils.js';
+
 const VALID_GENDER_TYPES = ['boys', 'girls', 'co-ed'];
 const VALID_STATUSES = ['draft', 'active', 'paused'];
 
@@ -65,11 +67,15 @@ const validateLocation = (rawLocation, requireCity, errors) => {
     return;
   }
 
-  const { city } = parsed.value;
+  const { city, coordinates } = parsed.value;
   if (requireCity && !isNonEmptyString(city)) {
     errors.push('location.city is required');
   } else if (city !== undefined && !isNonEmptyString(city)) {
     errors.push('location.city cannot be empty');
+  }
+
+  if (coordinates !== undefined && coordinates !== null && !isValidCoordinates(coordinates)) {
+    errors.push('location.coordinates must have valid lat (-90..90) and lng (-180..180)');
   }
 };
 
