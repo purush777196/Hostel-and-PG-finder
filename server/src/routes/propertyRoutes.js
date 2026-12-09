@@ -8,6 +8,7 @@ import { validateVerificationDoc } from '../middleware/validateVerificationDoc.j
 import { validatePagination } from '../middleware/validatePagination.js';
 import { sanitizeRequest, sanitizePropertyBody } from '../middleware/sanitizeRequest.js';
 import { createRateLimiter } from '../middleware/rateLimiter.js';
+import { handleUploadError } from '../middleware/handleUploadError.js';
 import { uploadPropertyImages, uploadVerificationDocs } from '../services/uploadService.js';
 import {
   createProperty,
@@ -73,5 +74,7 @@ router.post(
 );
 router.delete('/:id/verification-docs/:docId', tempOwnerAuth, deleteVerificationDoc);
 router.delete('/:id', tempOwnerAuth, validateObjectId('id'), deleteProperty);
+
+router.use(handleUploadError);
 
 export default router;
