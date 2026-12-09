@@ -8,6 +8,7 @@ import { validateStatusUpdate } from '../middleware/validateStatusUpdate.js';
 import { validateVerificationDoc } from '../middleware/validateVerificationDoc.js';
 import { validatePagination } from '../middleware/validatePagination.js';
 import { sanitizeRequest, sanitizePropertyBody } from '../middleware/sanitizeRequest.js';
+import { createRateLimiter } from '../middleware/rateLimiter.js';
 import { uploadPropertyImages, uploadVerificationDocs } from '../services/uploadService.js';
 import {
   createProperty,
@@ -23,6 +24,7 @@ import {
 } from '../controllers/propertyController.js';
 
 const router = Router();
+const writeLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, max: 30 });
 
 router.use(
   rateLimit({
@@ -38,6 +40,7 @@ router.use(sanitizeRequest);
 router.post(
   '/',
   tempOwnerAuth,
+  writeLimiter,
   uploadPropertyImages,
   sanitizePropertyBody,
   validatePropertyPayload,
@@ -72,6 +75,7 @@ router.patch(
 router.post(
   '/:id/verification-docs',
   tempOwnerAuth,
+  writeLimiter,
   validateObjectId('id'),
   uploadVerificationDocs,
   validateVerificationDoc,
