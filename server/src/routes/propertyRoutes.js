@@ -7,6 +7,7 @@ import { validateBedUpdate } from '../middleware/validateBedUpdate.js';
 import { validateStatusUpdate } from '../middleware/validateStatusUpdate.js';
 import { validateVerificationDoc } from '../middleware/validateVerificationDoc.js';
 import { validatePagination } from '../middleware/validatePagination.js';
+import { sanitizeRequest, sanitizePropertyBody } from '../middleware/sanitizeRequest.js';
 import { uploadPropertyImages, uploadVerificationDocs } from '../services/uploadService.js';
 import {
   createProperty,
@@ -32,7 +33,16 @@ router.use(
   })
 );
 
-router.post('/', tempOwnerAuth, uploadPropertyImages, validatePropertyPayload, createProperty);
+router.use(sanitizeRequest);
+
+router.post(
+  '/',
+  tempOwnerAuth,
+  uploadPropertyImages,
+  sanitizePropertyBody,
+  validatePropertyPayload,
+  createProperty
+);
 router.get('/my-listings', tempOwnerAuth, validatePagination(), getMyProperties);
 router.get('/analytics', tempOwnerAuth, getOwnerAnalytics);
 router.get('/:id', validateObjectId('id'), getPropertyById);
@@ -41,6 +51,7 @@ router.put(
   tempOwnerAuth,
   validateObjectId('id'),
   uploadPropertyImages,
+  sanitizePropertyBody,
   validatePropertyPayload,
   updateProperty
 );
