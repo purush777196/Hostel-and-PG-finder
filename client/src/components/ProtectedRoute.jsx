@@ -6,7 +6,7 @@ import { useAuth } from '../context/AuthContext';
 /**
  * Route guard component for authenticated and role-restricted pages.
  * - Redirects unauthenticated users to /login (preserving intended destination).
- * - Redirects authenticated users lacking an allowed role to /.
+ * - Redirects authenticated users lacking an allowed role to their own dashboard.
  */
 export const ProtectedRoute = ({ allowedRoles, children }) => {
   const { user, loading } = useAuth();
@@ -28,7 +28,13 @@ export const ProtectedRoute = ({ allowedRoles, children }) => {
   }
 
   if (allowedRoles && allowedRoles.length > 0 && !allowedRoles.includes(user.role)) {
-    return <Navigate to="/" replace />;
+    // Redirect to the user's own dashboard based on their role
+    const userDashboard = user.role === 'owner'
+      ? '/dashboard/owner'
+      : user.role === 'admin'
+        ? '/dashboard/admin'
+        : '/dashboard/student';
+    return <Navigate to={userDashboard} replace />;
   }
 
   return children;

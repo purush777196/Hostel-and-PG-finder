@@ -11,6 +11,11 @@ export const authService = {
     return response.data;
   },
 
+  async demoLogin(role) {
+    const response = await api.post('/auth/demo-login', { role });
+    return response.data;
+  },
+
   async logout() {
     const response = await api.post('/auth/logout');
     return response.data;

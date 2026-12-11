@@ -62,6 +62,15 @@ export const AuthProvider = ({ children }) => {
     return data;
   }, []);
 
+  const demoLogin = useCallback(async (role) => {
+    const data = await authService.demoLogin(role);
+    if (data.token) {
+      localStorage.setItem(AUTH_TOKEN_KEY, data.token);
+    }
+    setUser(data.user);
+    return data;
+  }, []);
+
   const logout = useCallback(async () => {
     try {
       if (localStorage.getItem(AUTH_TOKEN_KEY)) {
@@ -80,6 +89,7 @@ export const AuthProvider = ({ children }) => {
     loading,
     login,
     register,
+    demoLogin,
     logout,
     refreshUser,
   };

@@ -17,14 +17,14 @@ import { useAuth } from '../context/AuthContext';
 
 const ROLE_OPTIONS = [
   {
-    value: 'seeker',
-    label: 'Seeker',
+    value: 'student',
+    label: 'Student Resident',
     subtitle: 'Student or working professional looking for a Hostel / PG',
-    icon: Search,
+    icon: User,
   },
   {
     value: 'owner',
-    label: 'PG Owner',
+    label: 'PG Owner / Warden',
     subtitle: 'Property owner listing hostels or PG accommodations',
     icon: Building2,
   },
@@ -40,7 +40,7 @@ export const RegisterPage = () => {
     phone: '',
     password: '',
     confirmPassword: '',
-    role: 'seeker',
+    role: 'student',
   });
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -90,7 +90,7 @@ export const RegisterPage = () => {
         role: formData.role,
       });
 
-      const target = data.user?.role === 'owner' ? '/owner/dashboard' : '/';
+      const target = data.user?.role === 'owner' ? '/dashboard/owner' : '/dashboard/student';
       navigate(target, { replace: true });
     } catch (err) {
       setError(err.message || 'Registration failed. Please try again.');
