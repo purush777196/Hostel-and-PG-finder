@@ -7,10 +7,11 @@ import { LandingPage } from './pages/LandingPage';
 import { LoginPage } from './pages/LoginPage';
 import { RegisterPage } from './pages/RegisterPage';
 import { ProfilePage } from './pages/ProfilePage';
-import { OwnerDashboard } from './pages/owner/OwnerDashboard';
+import { StudentDashboard } from './pages/dashboards/StudentDashboard';
+import { OwnerDashboard } from './pages/dashboards/OwnerDashboard';
+import { AdminDashboard } from './pages/dashboards/AdminDashboard';
 import { PropertyFormPage } from './pages/owner/PropertyFormPage';
 import { MyBookingsPage } from './pages/MyBookingsPage';
-import { AdminPanelPage } from './pages/AdminPanelPage';
 
 const OwnerPropertyEditRoute = ({ onNavigate }) => {
   const { propertyId } = useParams();
@@ -37,16 +38,24 @@ function AppRoutes() {
         <Route
           path="/bookings"
           element={
-            <ProtectedRoute allowedRoles={['seeker', 'admin']}>
+            <ProtectedRoute allowedRoles={['student', 'admin']}>
               <MyBookingsPage />
             </ProtectedRoute>
           }
         />
         <Route
-          path="/owner/dashboard"
+          path="/dashboard/student"
+          element={
+            <ProtectedRoute allowedRoles={['student']}>
+              <StudentDashboard />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/dashboard/owner"
           element={
             <ProtectedRoute allowedRoles={['owner', 'admin']}>
-              <OwnerDashboard onNavigate={navigate} />
+              <OwnerDashboard />
             </ProtectedRoute>
           }
         />
@@ -67,10 +76,10 @@ function AppRoutes() {
           }
         />
         <Route
-          path="/admin"
+          path="/dashboard/admin"
           element={
             <ProtectedRoute allowedRoles={['admin']}>
-              <AdminPanelPage />
+              <AdminDashboard />
             </ProtectedRoute>
           }
         />

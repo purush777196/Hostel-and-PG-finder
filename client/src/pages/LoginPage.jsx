@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
-import { AlertCircle, Eye, EyeOff, Loader2, LogIn, Mail, Lock } from 'lucide-react';
+import { AlertCircle, Eye, EyeOff, Loader2, LogIn, Mail, Lock, Users, Building2, Shield } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
 export const LoginPage = () => {
-  const { user, loading: authLoading, login } = useAuth();
+  const { user, loading: authLoading, login, demoLogin } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -14,7 +14,13 @@ export const LoginPage = () => {
   const [error, setError] = useState('');
 
   if (!authLoading && user) {
-    return <Navigate to="/profile" replace />;
+    const redirectTarget =
+      user.role === 'owner'
+        ? '/dashboard/owner'
+        : user.role === 'admin'
+          ? '/dashboard/admin'
+          : '/dashboard/student';
+    return <Navigate to={redirectTarget} replace />;
   }
 
   const handleChange = (e) => {
@@ -42,13 +48,32 @@ export const LoginPage = () => {
       const redirectTarget =
         location.state?.from?.pathname ||
         (data.user?.role === 'owner'
-          ? '/owner/dashboard'
+          ? '/dashboard/owner'
           : data.user?.role === 'admin'
-            ? '/admin'
-            : '/');
+            ? '/dashboard/admin'
+            : '/dashboard/student');
       navigate(redirectTarget, { replace: true });
     } catch (err) {
       setError(err.message || 'Unable to sign in. Please check your credentials.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleDemoLogin = async (role) => {
+    setError('');
+    setSubmitting(true);
+    try {
+      await demoLogin(role);
+      const redirectTarget =
+        role === 'owner'
+          ? '/dashboard/owner'
+          : role === 'admin'
+            ? '/dashboard/admin'
+            : '/dashboard/student';
+      navigate(redirectTarget, { replace: true });
+    } catch (err) {
+      setError(err.message || 'Demo login failed. Please try again.');
     } finally {
       setSubmitting(false);
     }
@@ -144,6 +169,51 @@ export const LoginPage = () => {
             )}
           </button>
         </form>
+
+        {/* Instant Demo Access */}
+        <div className="mt-6 space-y-4">
+          <div className="relative">
+            <div className="absolute inset-0 flex items-center">
+              <div className="w-full border-t border-slate-200" />
+            </div>
+            <div className="relative flex justify-center text-xs">
+              <span className="px-3 bg-white text-slate-500">Or try demo access</span>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-3 gap-2">
+            <button
+              type="button"
+              onClick={() => handleDemoLogin('student')}
+              disabled={submitting}
+              className="inline-flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl bg-sky-50 text-sky-700 border border-sky-200 text-xs font-semibold hover:bg-sky-100 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+              aria-label="Login as Demo Student"
+            >
+              <Users className="w-4 h-4" />
+              <span>Student</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleDemoLogin('owner')}
+              disabled={submitting}
+              className="inline-flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl bg-amber-50 text-amber-700 border border-amber-200 text-xs font-semibold hover:bg-amber-100 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+              aria-label="Login as Demo Owner"
+            >
+              <Building2 className="w-4 h-4" />
+              <span>Owner</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleDemoLogin('admin')}
+              disabled={submitting}
+              className="inline-flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl bg-violet-50 text-violet-700 border border-violet-200 text-xs font-semibold hover:bg-violet-100 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+              aria-label="Login as Demo Admin"
+            >
+              <Shield className="w-4 h-4" />
+              <span>Admin</span>
+            </button>
+          </div>
+        </div>
 
         <p className="mt-6 text-center text-xs text-slate-500">
           Don&apos;t have an account?{' '}
