@@ -15,6 +15,7 @@ import Outpass from '../models/Outpass.js';
 import ParkingPermit from '../models/ParkingPermit.js';
 import ApplianceRental from '../models/ApplianceRental.js';
 import WifiDevice from '../models/WifiDevice.js';
+import Announcement from '../models/Announcement.js';
 import {
   calculateProratedRent,
   evaluateNoticePeriod,
@@ -79,6 +80,11 @@ import {
   validateWifiDeviceRegistration,
   calculateWifiUsageSummary,
 } from '../utils/wifiAccessHelper.js';
+import {
+  validateVisitorRequest,
+  evaluateGateCurfewStatus,
+} from '../utils/visitorPassHelper.js';
+import { buildNotificationPayload, summarizeUnreadNotifications, shouldTriggerRentReminder } from '../utils/notificationHelper.js';
 
 const router = Router();
 
@@ -1055,6 +1061,369 @@ router.get('/wifi/usage', async (req, res) => {
     res.json({ success: true, data: summary });
   } catch (err) {
     res.status(400).json({ error: err.message });
+  }
+});
+
+// ==================== ANNOUNCEMENTS ====================
+router.get('/announcements', async (req, res) => {
+  try {
+    const { propertyId, category, priority, isActive, isPinned, targetAudience, page = 1, limit = 20 } = req.query;
+    const query = {};
+    if (propertyId) query.propertyId = propertyId;
+    if (category) query.category = category;
+    if (priority) query.priority = priority;
+    if (isActive !== undefined) query.isActive = isActive === 'true';
+    if (isPinned !== undefined) query.isPinned = isPinned === 'true';
+    if (targetAudience) query.targetAudience = targetAudience;
+
+    const skip = (Number(page) - 1) * Number(limit);
+    const [announcements, total] = await Promise.all([
+      Announcement.find(query).sort({ isPinned: -1, publishedAt: -1 }).skip(skip).limit(Number(limit)),
+      Announcement.countDocuments(query),
+    ]);
+
+    res.json({ success: true, data: announcements, pagination: { page: Number(page), limit: Number(limit), total, pages: Math.ceil(total / Number(limit)) } });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.post('/announcements', async (req, res) => {
+  try {
+    const announcement = await Announcement.create(req.body);
+    res.status(201).json({ success: true, data: announcement });
+  } catch (err) {
+    res.status(400).json({ error: err.message, errors: err.errors ? Object.values(err.errors).map(e => e.message) : undefined });
+  }
+});
+
+router.patch('/announcements/:id/read', async (req, res) => {
+  try {
+    const { userId } = req.body;
+    const announcement = await Announcement.findById(req.params.id);
+    if (!announcement) return res.status(404).json({ error: 'Announcement not found' });
+
+    if (userId && !announcement.readBy.some(id => id.toString() === userId)) {
+      announcement.readBy.push(userId);
+      await announcement.save();
+    }
+
+    res.json({ success: true, data: announcement });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+router.patch('/announcements/:id/acknowledge', async (req, res) => {
+  try {
+    const { userId } = req.body;
+    const announcement = await Announcement.findById(req.params.id);
+    if (!announcement) return res.status(404).json({ error: 'Announcement not found' });
+
+    if (!announcement.acknowledgmentRequired) {
+      return res.status(400).json({ error: 'This announcement does not require acknowledgment' });
+    }
+
+    if (userId && !announcement.acknowledgedBy.some(id => id.toString() === userId)) {
+      announcement.acknowledgedBy.push(userId);
+      await announcement.save();
+    }
+
+    res.json({ success: true, data: announcement });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+router.patch('/announcements/:id', async (req, res) => {
+  try {
+    const { isActive, isPinned, expiresAt } = req.body;
+    const announcement = await Announcement.findByIdAndUpdate(
+      req.params.id,
+      { ...(isActive !== undefined && { isActive }), ...(isPinned !== undefined && { isPinned }), ...(expiresAt && { expiresAt: new Date(expiresAt) }) },
+      { new: true }
+    );
+    if (!announcement) return res.status(404).json({ error: 'Announcement not found' });
+    res.json({ success: true, data: announcement });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+// ==================== VISITOR PASSES ====================
+router.get('/visitor-passes', async (req, res) => {
+  try {
+    const { propertyId, tenantId, status, page = 1, limit = 20 } = req.query;
+    const query = {};
+    if (propertyId) query.propertyId = propertyId;
+    if (tenantId) query.tenantId = tenantId;
+    if (status) query.status = status;
+
+    const skip = (Number(page) - 1) * Number(limit);
+    const VisitorPass = (await import('../models/VisitorPass.js')).default;
+    const [passes, total] = await Promise.all([
+      VisitorPass.find(query).sort({ createdAt: -1 }).skip(skip).limit(Number(limit)),
+      VisitorPass.countDocuments(query),
+    ]);
+
+    res.json({ success: true, data: passes, pagination: { page: Number(page), limit: Number(limit), total, pages: Math.ceil(total / Number(limit)) } });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.post('/visitor-passes', async (req, res) => {
+  try {
+    const validation = validateVisitorRequest(req.body);
+    if (!validation.valid) return res.status(400).json({ error: 'Validation failed', errors: validation.errors });
+
+    const VisitorPass = (await import('../models/VisitorPass.js')).default;
+    const pass = await VisitorPass.create({
+      ...validation.normalized,
+      tenantId: req.body.tenantId,
+      propertyId: req.body.propertyId,
+      status: 'pending',
+    });
+    res.status(201).json({ success: true, data: pass });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+router.patch('/visitor-passes/:id/status', async (req, res) => {
+  try {
+    const { status, reviewedBy, rejectionReason } = req.body;
+    const VisitorPass = (await import('../models/VisitorPass.js')).default;
+    const pass = await VisitorPass.findById(req.params.id);
+    if (!pass) return res.status(404).json({ error: 'Visitor pass not found' });
+
+    pass.status = status;
+    if (status === 'approved') {
+      pass.reviewedBy = reviewedBy;
+      pass.reviewedAt = new Date();
+      pass.approvedAt = new Date();
+    } else if (status === 'rejected') {
+      pass.reviewedBy = reviewedBy;
+      pass.reviewedAt = new Date();
+      pass.rejectionReason = rejectionReason;
+    } else if (status === 'checked_in') {
+      pass.checkedInAt = new Date();
+      pass.checkedInBy = reviewedBy;
+    } else if (status === 'checked_out') {
+      pass.checkedOutAt = new Date();
+      pass.checkedOutBy = reviewedBy;
+    }
+    await pass.save();
+
+    res.json({ success: true, data: pass });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+router.get('/visitor-passes/curfew', async (req, res) => {
+  try {
+    const { checkInTime, checkOutTime, curfewHour, graceMinutes } = req.query;
+    const result = evaluateGateCurfewStatus({
+      checkInTime,
+      checkOutTime: checkOutTime || new Date(),
+      curfewHour: Number(curfewHour) || 22,
+      graceMinutes: Number(graceMinutes) || 15,
+    });
+    res.json({ success: true, data: result });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+// ==================== NOTIFICATIONS ====================
+router.post('/notifications', async (req, res) => {
+  try {
+    const result = buildNotificationPayload(req.body);
+    if (!result.valid) return res.status(400).json({ error: 'Validation failed', errors: result.errors });
+    res.json({ success: true, data: result.payload });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+router.get('/notifications/summary', async (req, res) => {
+  try {
+    const { notifications } = req.query;
+    const notifs = notifications ? JSON.parse(notifications) : [];
+    const summary = summarizeUnreadNotifications(notifs);
+    res.json({ success: true, data: summary });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+router.post('/notifications/rent-reminder', async (req, res) => {
+  try {
+    const { dueDate, isPaid, remindDaysBefore } = req.body;
+    const result = shouldTriggerRentReminder({ dueDate, isPaid, remindDaysBefore }, new Date());
+    res.json({ success: true, data: result });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+// ==================== CSV EXPORT ====================
+function convertToCSV(data, headers) {
+  if (!data || data.length === 0) return headers.join(',');
+  const rows = data.map(item => headers.map(h => {
+    const value = item[h];
+    if (value === null || value === undefined) return '';
+    const str = String(value);
+    if (str.includes(',') || str.includes('"') || str.includes('\n')) {
+      return '"' + str.replace(/"/g, '""') + '"';
+    }
+    return str;
+  }).join(','));
+  return [headers.join(','), ...rows].join('\n');
+}
+
+router.get('/export/:reportType', async (req, res) => {
+  try {
+    const { reportType } = req.params;
+    const { propertyId, startDate, endDate, tenantId, status } = req.query;
+
+    let data = [];
+    let headers = [];
+    let filename = `${reportType}-export-${Date.now()}.csv`;
+
+    const query = {};
+    if (propertyId) query.propertyId = propertyId;
+    if (tenantId) query.tenantId = tenantId;
+    if (status) query.status = status;
+    if (startDate || endDate) {
+      query.createdAt = {};
+      if (startDate) query.createdAt.$gte = new Date(startDate);
+      if (endDate) query.createdAt.$lte = new Date(endDate);
+    }
+
+    switch (reportType) {
+      case 'leases': {
+        const Lease = (await import('../models/Lease.js')).default;
+        data = await Lease.find(query).sort({ createdAt: -1 }).lean();
+        headers = ['_id', 'tenantId', 'propertyId', 'roomId', 'bedNumber', 'sharingType', 'monthlyRent', 'securityDeposit', 'moveInDate', 'status', 'rentDueDay'];
+        filename = `leases-${propertyId || 'all'}-${Date.now()}.csv`;
+        break;
+      }
+      case 'invoices': {
+        const RentInvoice = (await import('../models/RentInvoice.js')).default;
+        data = await RentInvoice.find(query).sort({ billingMonth: -1 }).lean();
+        headers = ['_id', 'tenantId', 'propertyId', 'leaseId', 'billingMonth', 'baseRent', 'foodCharges', 'electricityCharges', 'totalAmount', 'amountPaid', 'status', 'dueDate'];
+        filename = `invoices-${propertyId || 'all'}-${Date.now()}.csv`;
+        break;
+      }
+      case 'maintenance': {
+        const MaintenanceTicket = (await import('../models/MaintenanceTicket.js')).default;
+        data = await MaintenanceTicket.find(query).sort({ createdAt: -1 }).lean();
+        headers = ['_id', 'tenantId', 'propertyId', 'roomId', 'title', 'category', 'priority', 'status', 'assignedTo', 'slaDeadline', 'isOverdue', 'createdAt'];
+        filename = `maintenance-${propertyId || 'all'}-${Date.now()}.csv`;
+        break;
+      }
+      case 'housekeeping': {
+        const Housekeeping = (await import('../models/Housekeeping.js')).default;
+        data = await Housekeeping.find(query).sort({ scheduledDate: 1 }).lean();
+        headers = ['_id', 'tenantId', 'propertyId', 'roomId', 'scheduledDate', 'slot', 'status', 'type', 'createdAt'];
+        filename = `housekeeping-${propertyId || 'all'}-${Date.now()}.csv`;
+        break;
+      }
+      case 'mess': {
+        const MessAttendance = (await import('../models/MessAttendance.js')).default;
+        data = await MessAttendance.find(query).sort({ mealDate: -1 }).lean();
+        headers = ['_id', 'tenantId', 'propertyId', 'mealDate', 'mealSlot', 'optedOut', 'createdAt'];
+        filename = `mess-attendance-${propertyId || 'all'}-${Date.now()}.csv`;
+        break;
+      }
+      case 'laundry': {
+        const LaundrySlot = (await import('../models/LaundrySlot.js')).default;
+        data = await LaundrySlot.find(query).sort({ bookingDate: 1 }).lean();
+        headers = ['_id', 'tenantId', 'propertyId', 'machineId', 'bookingDate', 'slot', 'status', 'createdAt'];
+        filename = `laundry-${propertyId || 'all'}-${Date.now()}.csv`;
+        break;
+      }
+      case 'parcels': {
+        const Parcel = (await import('../models/Parcel.js')).default;
+        data = await Parcel.find(query).sort({ receivedAt: -1 }).lean();
+        headers = ['_id', 'tenantId', 'propertyId', 'trackingNumber', 'courier', 'status', 'receivedAt', 'pickedUpAt'];
+        filename = `parcels-${propertyId || 'all'}-${Date.now()}.csv`;
+        break;
+      }
+      case 'transfers': {
+        const RoomTransfer = (await import('../models/RoomTransfer.js')).default;
+        data = await RoomTransfer.find(query).sort({ createdAt: -1 }).lean();
+        headers = ['_id', 'tenantId', 'propertyId', 'currentRoomId', 'targetRoomId', 'status', 'effectiveDate', 'createdAt'];
+        filename = `transfers-${propertyId || 'all'}-${Date.now()}.csv`;
+        break;
+      }
+      case 'moveout': {
+        const MoveOutSettlement = (await import('../models/MoveOutSettlement.js')).default;
+        data = await MoveOutSettlement.find(query).sort({ createdAt: -1 }).lean();
+        headers = ['_id', 'tenantId', 'propertyId', 'status', 'noticeDate', 'moveOutDate', 'depositSettlement', 'createdAt'];
+        filename = `moveout-${propertyId || 'all'}-${Date.now()}.csv`;
+        break;
+      }
+      case 'inspections': {
+        const RoomInspection = (await import('../models/RoomInspection.js')).default;
+        data = await RoomInspection.find(query).sort({ inspectedAt: -1 }).lean();
+        headers = ['_id', 'tenantId', 'propertyId', 'leaseId', 'inspectionType', 'overallCondition', 'inspectedAt', 'createdAt'];
+        filename = `inspections-${propertyId || 'all'}-${Date.now()}.csv`;
+        break;
+      }
+      case 'sos': {
+        const SosAlert = (await import('../models/SosAlert.js')).default;
+        data = await SosAlert.find(query).sort({ triggeredAt: -1 }).lean();
+        headers = ['_id', 'tenantId', 'propertyId', 'category', 'status', 'triggeredAt', 'acknowledgedAt', 'resolvedAt'];
+        filename = `sos-alerts-${propertyId || 'all'}-${Date.now()}.csv`;
+        break;
+      }
+      case 'outpasses': {
+        const Outpass = (await import('../models/Outpass.js')).default;
+        data = await Outpass.find(query).sort({ departureTime: -1 }).lean();
+        headers = ['_id', 'tenantId', 'propertyId', 'purpose', 'status', 'departureTime', 'expectedReturnTime', 'actualReturnTime'];
+        filename = `outpasses-${propertyId || 'all'}-${Date.now()}.csv`;
+        break;
+      }
+      case 'parking': {
+        const ParkingPermit = (await import('../models/ParkingPermit.js')).default;
+        data = await ParkingPermit.find(query).sort({ createdAt: -1 }).lean();
+        headers = ['_id', 'tenantId', 'propertyId', 'vehicleType', 'vehicleNumber', 'status', 'startDate', 'endDate'];
+        filename = `parking-${propertyId || 'all'}-${Date.now()}.csv`;
+        break;
+      }
+      case 'appliances': {
+        const ApplianceRental = (await import('../models/ApplianceRental.js')).default;
+        data = await ApplianceRental.find(query).sort({ createdAt: -1 }).lean();
+        headers = ['_id', 'tenantId', 'propertyId', 'applianceType', 'monthlyFee', 'deposit', 'status', 'startDate', 'endDate'];
+        filename = `appliances-${propertyId || 'all'}-${Date.now()}.csv`;
+        break;
+      }
+      case 'wifi': {
+        const WifiDevice = (await import('../models/WifiDevice.js')).default;
+        data = await WifiDevice.find(query).sort({ registeredAt: -1 }).lean();
+        headers = ['_id', 'tenantId', 'propertyId', 'deviceName', 'macAddress', 'status', 'dataQuotaGb', 'usedGb', 'registeredAt'];
+        filename = `wifi-${propertyId || 'all'}-${Date.now()}.csv`;
+        break;
+      }
+      case 'announcements': {
+        data = await Announcement.find(query).sort({ publishedAt: -1 }).lean();
+        headers = ['_id', 'propertyId', 'title', 'category', 'priority', 'targetAudience', 'isPinned', 'isActive', 'publishedAt', 'expiresAt'];
+        filename = `announcements-${propertyId || 'all'}-${Date.now()}.csv`;
+        break;
+      }
+      default:
+        return res.status(400).json({ error: `Unknown report type: ${reportType}. Available: leases, invoices, maintenance, housekeeping, mess, laundry, parcels, transfers, moveout, inspections, sos, outpasses, parking, appliances, wifi, announcements` });
+    }
+
+    const csv = convertToCSV(data, headers);
+    res.setHeader('Content-Type', 'text/csv');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.send(csv);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
   }
 });
 
