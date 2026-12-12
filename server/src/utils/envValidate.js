@@ -23,9 +23,9 @@ export const validateEnv = () => {
     warnings.push('CLIENT_URL is not set. Defaulting to http://localhost:5173 for CORS.');
   }
 
-  const mongoUri = process.env.MONGODB_URI;
+  const mongoUri = process.env.MONGO_URI || process.env.MONGODB_URI;
   if (!mongoUri) {
-    warnings.push('MONGODB_URI is not set. Database operations will be disabled.');
+    warnings.push('MONGO_URI is not set. Database operations will be disabled.');
   }
 
   if (!process.env.JWT_SECRET) {

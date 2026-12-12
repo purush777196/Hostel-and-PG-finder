@@ -2,7 +2,7 @@ import jwt from 'jsonwebtoken';
 import mongoose from 'mongoose';
 import User from '../models/User.js';
 
-const PUBLIC_REGISTRATION_ROLES = ['seeker', 'owner'];
+const PUBLIC_REGISTRATION_ROLES = ['student', 'owner'];
 
 /**
  * Ensures MongoDB is connected before running database queries,
@@ -58,7 +58,7 @@ export const register = async (req, res, next) => {
       });
     }
 
-    const requestedRole = role ? String(role).toLowerCase().trim() : 'seeker';
+    const requestedRole = role ? String(role).toLowerCase().trim() : 'student';
     if (requestedRole === 'admin') {
       return res.status(403).json({
         success: false,
@@ -69,7 +69,7 @@ export const register = async (req, res, next) => {
     if (!PUBLIC_REGISTRATION_ROLES.includes(requestedRole)) {
       return res.status(400).json({
         success: false,
-        message: 'Invalid role. Choose either seeker or owner',
+        message: 'Invalid role. Choose either student or owner',
       });
     }
 
@@ -246,6 +246,81 @@ export const updateProfile = async (req, res, next) => {
     return res.status(200).json({
       success: true,
       message: 'Profile updated successfully',
+      user: user.toJSON(),
+    });
+  } catch (error) {
+    if (error.name === 'ValidationError') {
+      const firstError = Object.values(error.errors)[0]?.message || 'Validation failed';
+      return res.status(400).json({
+        success: false,
+        message: firstError,
+      });
+    }
+    return next(error);
+  }
+};
+
+/**
+ * POST /api/auth/demo-login
+ * Public: Accepts a role ('student', 'owner', or 'admin'), auto-creates/upserts the corresponding demo user,
+ * and returns a valid signed JWT. Enables one-click demo access without manual registration.
+ */
+export const demoLogin = async (req, res, next) => {
+  try {
+    if (!ensureDbReady(res)) return;
+    const { role } = req.body;
+
+    const allowedDemoRoles = ['student', 'owner', 'admin'];
+    const requestedRole = role ? String(role).toLowerCase().trim() : 'student';
+
+    if (!allowedDemoRoles.includes(requestedRole)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid role. Choose 'student', 'owner', or 'admin'",
+      });
+    }
+
+    // Demo user email mapping
+    const demoEmails = {
+      student: 'student.demo@pgfinder.local',
+      owner: 'owner.demo@pgfinder.local',
+      admin: 'admin.demo@pgfinder.local',
+    };
+
+    const demoEmail = demoEmails[requestedRole];
+    const demoNames = {
+      student: 'Demo Student',
+      owner: 'Demo Owner',
+      admin: 'Demo Admin',
+    };
+
+    // Find existing demo user or create new one
+    let user = await User.findOne({ email: demoEmail });
+
+    if (!user) {
+      user = await User.create({
+        name: demoNames[requestedRole],
+        email: demoEmail,
+        password: 'DemoPass123!',
+        phone: '+91 0000000000',
+        role: requestedRole,
+        roomNumber: requestedRole === 'student' ? 'A-101' : '',
+      });
+    } else if (user.role !== requestedRole) {
+      // Update role if it changed (shouldn't happen in normal usage)
+      user.role = requestedRole;
+      if (requestedRole === 'student' && !user.roomNumber) {
+        user.roomNumber = 'A-101';
+      }
+      await user.save();
+    }
+
+    const token = signToken(user);
+
+    return res.status(200).json({
+      success: true,
+      message: `Demo login as ${requestedRole} successful`,
+      token,
       user: user.toJSON(),
     });
   } catch (error) {

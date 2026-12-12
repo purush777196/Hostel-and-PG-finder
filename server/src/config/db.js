@@ -4,15 +4,15 @@ let memoryServer = null;
 
 /**
  * Reusable MongoDB Connection Module
- * Connects to MongoDB using MONGODB_URI environment variable.
+ * Connects to MongoDB using MONGO_URI (or legacy MONGODB_URI).
  * In development, falls back to an in-memory MongoDB instance if the local DB is unreachable,
  * and handles connection failures gracefully without crashing the server.
  */
 export const connectDB = async () => {
-  const uri = process.env.MONGODB_URI;
+  const uri = process.env.MONGO_URI || process.env.MONGODB_URI;
 
   if (!uri) {
-    console.warn('[Database] WARNING: MONGODB_URI environment variable is not defined.');
+    console.warn('[Database] WARNING: MONGO_URI environment variable is not defined.');
     console.warn('[Database] Database connection skipped. Health check remains operational.');
     return null;
   }
