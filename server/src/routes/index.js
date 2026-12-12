@@ -5,6 +5,7 @@ import bookingRoutes from './bookingRoutes.js';
 import reviewRoutes from './reviewRoutes.js';
 import adminRoutes from './adminRoutes.js';
 import propertyRoutes from './propertyRoutes.js';
+import pgOperationsRoutes from './pgOperationsRoutes.js';
 
 const router = Router();
 
@@ -25,5 +26,8 @@ router.use('/reviews', reviewRoutes);
 
 // Mount admin routes under /api/admin
 router.use('/admin', adminRoutes);
+
+// Student resident operations
+router.use('/operations', pgOperationsRoutes);
 
 export default router;
