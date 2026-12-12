@@ -24,19 +24,21 @@ import { useAuth } from '../context/AuthContext';
 
 const STUDENT_NAV = [
   { to: '/dashboard/student', label: 'Overview', icon: LayoutDashboard },
-  { to: '/dashboard/student/bookings', label: 'My Bookings', icon: CalendarCheck },
-  { to: '/dashboard/student/payments', label: 'Payments', icon: CreditCard },
-  { to: '/dashboard/student/maintenance', label: 'Maintenance', icon: Wrench },
-  { to: '/dashboard/student/profile', label: 'Profile', icon: User },
+  { to: '/dashboard/student?section=bills', label: 'Rent & bills', icon: CreditCard },
+  { to: '/dashboard/student?section=daily', label: 'Mess & laundry', icon: CalendarCheck },
+  { to: '/dashboard/student?section=amenities', label: 'Wi-Fi & add-ons', icon: Building2 },
+  { to: '/dashboard/student?section=safety', label: 'Requests & safety', icon: Wrench },
+  { to: '/profile', label: 'Profile', icon: User },
 ];
 
 const OWNER_NAV = [
   { to: '/dashboard/owner', label: 'Overview', icon: LayoutDashboard },
-  { to: '/dashboard/owner/properties', label: 'My Properties', icon: Building2 },
-  { to: '/dashboard/owner/bookings', label: 'Bookings', icon: CalendarCheck },
-  { to: '/dashboard/owner/maintenance', label: 'Maintenance', icon: Wrench },
-  { to: '/dashboard/owner/finances', label: 'Finances', icon: CreditCard },
-  { to: '/dashboard/owner/profile', label: 'Profile', icon: User },
+  { to: '/dashboard/owner?section=properties', label: 'Properties & rooms', icon: Building2 },
+  { to: '/dashboard/owner?section=leases', label: 'Leases & invoices', icon: CreditCard },
+  { to: '/dashboard/owner?section=desk', label: 'Front desk', icon: Bell },
+  { to: '/dashboard/owner?section=inspections', label: 'Inspections & move-out', icon: FileText },
+  { to: '/dashboard/owner?section=facilities', label: 'Maintenance & facilities', icon: Wrench },
+  { to: '/profile', label: 'Profile', icon: User },
 ];
 
 const ADMIN_NAV = [
@@ -90,8 +92,9 @@ export const DashboardLayout = () => {
   };
 
   const isActive = (path) => {
+    if (path.includes('?section=')) return `${location.pathname}${location.search}`.includes(path.split('?')[1]);
     if (path === '/dashboard/student' || path === '/dashboard/owner' || path === '/dashboard/admin') {
-      return location.pathname === path;
+      return location.pathname === path && !location.search;
     }
     return location.pathname.startsWith(path);
   };

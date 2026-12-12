@@ -1,254 +1,119 @@
-import React from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { AlertTriangle, ArrowRightLeft, Bell, Building2, Check, ClipboardCheck, Download, LoaderCircle, Package, ShieldAlert, Siren, X } from 'lucide-react';
 import { DashboardLayout } from '../../components/DashboardLayout';
-import {
-  Building2,
-  BedDouble,
-  CalendarCheck,
-  CreditCard,
-  Wrench,
-  TrendingUp,
-  Plus,
-  Users,
-  Clock,
-  CheckCircle2,
-  AlertCircle,
-  Eye,
-  Edit,
-  MapPin,
-} from 'lucide-react';
+import operations from '../../services/pgOperationsApi';
 
-const ownerStats = [
-  { label: 'Total Properties', value: '3', icon: Building2, color: 'bg-indigo-50 text-indigo-600', trend: '+1 this month' },
-  { label: 'Total Beds', value: '48', icon: BedDouble, color: 'bg-slate-100 text-slate-600', trend: '+5 this month' },
-  { label: 'Occupancy Rate', value: '87%', icon: TrendingUp, color: 'bg-emerald-50 text-emerald-600', trend: '+3% vs last month' },
-  { label: 'Monthly Revenue', value: '₹4.2L', icon: CreditCard, color: 'bg-amber-50 text-amber-600', trend: '+12% vs last month' },
+const TABS = [
+  ['properties', 'Properties & rooms'], ['leases', 'Leases & invoices'], ['desk', 'Front desk'],
+  ['inspections', 'Inspections & move-out'], ['facilities', 'Maintenance & facilities'],
 ];
+const arr = (value) => Array.isArray(value) ? value : [];
+const currency = (value) => `₹${Number(value || 0).toLocaleString('en-IN')}`;
+const human = (value) => String(value || '—').replaceAll('_', ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
+const fmt = (value) => value ? new Date(value).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
 
-const recentBookings = [
-  { id: 1, property: 'Sunshine PG', room: 'A-101 (Single)', tenant: 'Rahul Sharma', checkIn: 'Dec 15, 2024', status: 'confirmed', amount: '₹15,000' },
-  { id: 2, property: 'Green Valley Hostel', room: 'B-205 (Double)', tenant: 'Priya Patel', checkIn: 'Dec 20, 2024', status: 'pending', amount: '₹12,000' },
-  { id: 3, property: 'Sunshine PG', room: 'A-103 (Triple)', tenant: 'Amit Kumar', checkIn: 'Dec 10, 2024', status: 'confirmed', amount: '₹10,000' },
-  { id: 4, property: 'City Center PG', room: 'C-301 (Single)', tenant: 'Sneha Reddy', checkIn: 'Jan 5, 2025', status: 'enquiry', amount: '₹18,000' },
-];
-
-const properties = [
-  { id: 1, name: 'Sunshine PG', location: 'Koramangala, Bangalore', type: 'Boys', beds: 20, occupied: 18, revenue: '₹2.7L/mo', status: 'approved' },
-  { id: 2, name: 'Green Valley Hostel', location: 'Whitefield, Bangalore', type: 'Girls', beds: 15, occupied: 12, revenue: '₹1.5L/mo', status: 'approved' },
-  { id: 3, name: 'City Center PG', location: 'MG Road, Bangalore', type: 'Co-ed', beds: 13, occupied: 10, revenue: '₹1.1L/mo', status: 'pending' },
-];
-
-const StatCard = ({ label, value, icon: Icon, color, trend }) => (
-  <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
-    <div className="flex items-center justify-between">
-      <div>
-        <p className="text-xs font-medium text-slate-500">{label}</p>
-        <p className="text-2xl font-bold text-slate-900 mt-1">{value}</p>
-        <p className="text-xs text-emerald-600 mt-1">{trend}</p>
-      </div>
-      <div className={`p-3 rounded-xl ${color}`}>
-        <Icon className="w-5 h-5" />
-      </div>
-    </div>
-  </div>
-);
-
-const BookingRow = ({ booking }) => {
-  const statusConfig = {
-    confirmed: { color: 'bg-emerald-50 text-emerald-700 border-emerald-200', icon: CheckCircle2 },
-    pending: { color: 'bg-amber-50 text-amber-700 border-amber-200', icon: Clock },
-    enquiry: { color: 'bg-sky-50 text-sky-700 border-sky-200', icon: AlertCircle },
-  };
-  const config = statusConfig[booking.status] || statusConfig.pending;
-  const StatusIcon = config.icon;
-
-  return (
-    <tr className="border-t border-slate-100 hover:bg-slate-50">
-      <td className="py-3 px-4">
-        <div className="font-medium text-slate-900">{booking.property}</div>
-        <div className="text-xs text-slate-500">{booking.room}</div>
-      </td>
-      <td className="py-3 px-4 text-sm text-slate-700">{booking.tenant}</td>
-      <td className="py-3 px-4 text-xs text-slate-500">{booking.checkIn}</td>
-      <td className="py-3 px-4">
-        <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium border ${config.color}`}>
-          <StatusIcon className="w-3 h-3" />
-          {booking.status.charAt(0).toUpperCase() + booking.status.slice(1)}
-        </span>
-      </td>
-      <td className="py-3 px-4 font-medium text-slate-900">{booking.amount}</td>
-      <td className="py-3 px-4">
-        <div className="flex items-center gap-1">
-          <button className="p-1.5 rounded-lg text-slate-500 hover:text-slate-700 hover:bg-slate-100" aria-label="View details">
-            <Eye className="w-4 h-4" />
-          </button>
-          <button className="p-1.5 rounded-lg text-slate-500 hover:text-slate-700 hover:bg-slate-100" aria-label="Edit booking">
-            <Edit className="w-4 h-4" />
-          </button>
-        </div>
-      </td>
-    </tr>
-  );
-};
-
-const PropertyCard = ({ property }) => {
-  const statusConfig = {
-    approved: { color: 'bg-emerald-50 text-emerald-700 border-emerald-200', icon: CheckCircle2, label: 'Approved' },
-    pending: { color: 'bg-amber-50 text-amber-700 border-amber-200', icon: Clock, label: 'Pending Review' },
-  };
-  const config = statusConfig[property.status] || statusConfig.pending;
-  const StatusIcon = config.icon;
-
-  return (
-    <div className="bg-white rounded-2xl border border-slate-200 p-5 hover:border-slate-300 hover:shadow-md transition-all">
-      <div className="flex items-start justify-between gap-4 mb-4">
-        <div>
-          <h4 className="font-semibold text-slate-900">{property.name}</h4>
-          <p className="text-xs text-slate-500 flex items-center gap-1 mt-0.5">
-            <MapPin className="w-3 h-3" /> {property.location}
-          </p>
-        </div>
-        <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium border ${config.color} whitespace-nowrap`}>
-          <StatusIcon className="w-3 h-3" />
-          {config.label}
-        </span>
-      </div>
-      <div className="grid grid-cols-3 gap-4 text-center mb-4">
-        <div className="p-3 rounded-xl bg-slate-50">
-          <p className="text-2xl font-bold text-slate-900">{property.beds}</p>
-          <p className="text-xs text-slate-500">Total Beds</p>
-        </div>
-        <div className="p-3 rounded-xl bg-sky-50">
-          <p className="text-2xl font-bold text-sky-700">{property.occupied}</p>
-          <p className="text-xs text-slate-500">Occupied</p>
-        </div>
-        <div className="p-3 rounded-xl bg-amber-50">
-          <p className="text-2xl font-bold text-amber-700">{property.revenue}</p>
-          <p className="text-xs text-slate-500">Monthly Revenue</p>
-        </div>
-      </div>
-      <div className="flex items-center gap-2">
-        <button className="flex-1 px-3 py-2 text-sm font-medium text-indigo-700 bg-indigo-50 hover:bg-indigo-100 rounded-lg transition-colors">
-          <Edit className="w-4 h-4 mr-1 inline" /> Edit
-        </button>
-        <button className="px-3 py-2 text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors">
-          <Eye className="w-4 h-4 mr-1 inline" /> View
-        </button>
-      </div>
-    </div>
-  );
-};
+function Form({ title, fields, onSubmit, busy, submitLabel = 'Save', description }) {
+  const defaults = useMemo(() => Object.fromEntries(fields.map((field) => [field.name, field.defaultValue ?? ''])), [fields]);
+  const [values, setValues] = useState(defaults);
+  useEffect(() => setValues(defaults), [defaults]);
+  const change = (key, value) => setValues((state) => ({ ...state, [key]: value }));
+  return <form onSubmit={async (event) => { event.preventDefault(); await onSubmit(Object.fromEntries(Object.entries(values).map(([key, value]) => [key, value === '' ? undefined : value]))); }} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+    <div className="mb-4"><h3 className="font-bold text-slate-900">{title}</h3>{description && <p className="mt-1 text-xs leading-5 text-slate-500">{description}</p>}</div>
+    <div className="grid gap-3 sm:grid-cols-2">{fields.map((field) => <label key={field.name} className={field.wide ? 'sm:col-span-2' : ''}><span className="mb-1.5 block text-xs font-semibold text-slate-600">{field.label}</span>{field.options ? <select required={field.required} value={values[field.name] || field.options[0]?.value || ''} onChange={(event) => change(field.name, event.target.value)} className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm">{field.options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select> : field.type === 'textarea' ? <textarea required={field.required} rows={3} value={values[field.name] || ''} onChange={(event) => change(field.name, event.target.value)} className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm" /> : <input type={field.type || 'text'} required={field.required} min={field.min} step={field.step} value={values[field.name] || ''} onChange={(event) => change(field.name, event.target.value)} className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm" />}</label>)}</div>
+    <button disabled={busy} className="mt-4 inline-flex items-center gap-2 rounded-xl bg-indigo-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-indigo-800 disabled:opacity-50">{busy && <LoaderCircle className="h-4 w-4 animate-spin" />}{submitLabel}</button>
+  </form>;
+}
+function Panel({ title, children, action }) { return <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><div className="mb-4 flex items-center justify-between gap-3"><h3 className="font-bold text-slate-900">{title}</h3>{action}</div>{children}</section>; }
+function Empty({ children = 'No records yet.' }) { return <div className="rounded-xl bg-slate-50 px-4 py-5 text-center text-sm text-slate-500">{children}</div>; }
+function Pill({ value }) { const good = ['active', 'approved', 'completed', 'resolved', 'picked_up', 'paid', 'verified'].includes(String(value).toLowerCase()); const bad = ['urgent', 'critical', 'overdue', 'rejected'].includes(String(value).toLowerCase()); return <span className={`inline-flex rounded-full px-2.5 py-1 text-[11px] font-semibold ${good ? 'bg-emerald-50 text-emerald-700' : bad ? 'bg-rose-50 text-rose-700' : 'bg-amber-50 text-amber-700'}`}>{human(value)}</span>; }
+function Metric({ label, value, note, tone = 'indigo' }) { const palette = { indigo: 'bg-indigo-50 text-indigo-700', rose: 'bg-rose-50 text-rose-700', amber: 'bg-amber-50 text-amber-700', sky: 'bg-sky-50 text-sky-700' }; return <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"><p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{label}</p><p className="mt-2 text-2xl font-bold text-slate-900">{value}</p><p className="mt-1 text-xs text-slate-500">{note}</p><span className={`mt-3 inline-flex rounded-full px-2.5 py-1 text-[11px] font-semibold ${palette[tone]}`}>{label}</span></div>; }
+function Row({ title, detail, status, children }) { return <div className="flex flex-col gap-3 border-b border-slate-100 py-3 last:border-0 sm:flex-row sm:items-center sm:justify-between"><div className="min-w-0"><p className="text-sm font-semibold text-slate-800">{title}</p>{detail && <p className="mt-1 text-xs text-slate-500">{detail}</p>}</div><div className="flex shrink-0 flex-wrap items-center gap-2">{status && <Pill value={status} />}{children}</div></div>; }
 
 export const OwnerDashboard = () => {
-  return (
-    <DashboardLayout>
-      <div className="space-y-8">
-        {/* Welcome Section */}
-        <div className="bg-gradient-to-r from-amber-600 to-orange-600 rounded-2xl p-6 sm:p-8 text-white">
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-            <div>
-              <h2 className="text-xl sm:text-2xl font-bold">Welcome back, Owner!</h2>
-              <p className="text-amber-100 mt-1">Manage your properties, bookings, and revenue.</p>
-            </div>
-            <a href="/dashboard/owner/properties/new" className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white/20 text-sm font-medium hover:bg-white/30 backdrop-blur transition-colors">
-              <Plus className="w-4 h-4" />
-              <span>Add Property</span>
-            </a>
-          </div>
-        </div>
+  const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const initialTab = TABS.some(([id]) => id === searchParams.get('section')) ? searchParams.get('section') : 'properties';
+  const [tab, setTab] = useState(initialTab);
+  const [mobileTabs, setMobileTabs] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [toast, setToast] = useState(null);
+  const [data, setData] = useState({});
+  const [invoiceFilter, setInvoiceFilter] = useState('all');
+  const [parcelFilter, setParcelFilter] = useState('all');
+  const [ticketFilter, setTicketFilter] = useState('all');
+  const [settlement, setSettlement] = useState(null);
 
-        {/* Quick Stats */}
-        <section>
-          <div className="flex items-center justify-between mb-4">
-            <h3 className="text-lg font-bold text-slate-900">Portfolio Overview</h3>
-          </div>
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-            {ownerStats.map((stat) => (
-              <StatCard key={stat.label} {...stat} />
-            ))}
-          </div>
-        </section>
+  const load = useCallback(async () => {
+    setLoading(true);
+    const tasks = {
+      properties: operations.getProperties({ limit: 50 }), leases: operations.getLeases(), invoices: operations.getInvoices(),
+      transfers: operations.getTransfers(), parcels: operations.getParcels(), overdueParcels: operations.getOverdueParcels(),
+      outpasses: operations.getOutpasses(), rollCall: operations.getNightRollCall(), announcements: operations.getAnnouncements(),
+      inspections: operations.getInspections(), maintenance: operations.getMaintenanceTickets(), housekeeping: operations.getHousekeepingRequests(),
+      housekeepingSummary: operations.getHousekeepingSummary(), sos: operations.getSosAlerts(), sosSummary: operations.getSosSummary(),
+      parking: operations.getParkingPermits(), parkingOccupancy: operations.getParkingOccupancy(), appliances: operations.getApplianceRentals(),
+      applianceSummary: operations.getApplianceSummary(),
+    };
+    const entries = await Promise.all(Object.entries(tasks).map(async ([key, task]) => {
+      try { return [key, await task, null]; } catch (error) { return [key, [], error?.message || 'Could not load records']; }
+    }));
+    setData(Object.fromEntries(entries.map(([key, value]) => [key, value])));
+    const failed = entries.find(([, , error]) => error);
+    if (failed) setToast({ kind: 'error', message: `${failed[0]}: ${failed[2]}` });
+    setLoading(false);
+  }, []);
+  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    const requested = searchParams.get('section');
+    setTab(TABS.some(([id]) => id === requested) ? requested : 'properties');
+  }, [searchParams]);
 
-        {/* Main Content Grid */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          {/* Recent Bookings */}
-          <section>
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-lg font-bold text-slate-900">Recent Bookings</h3>
-              <a href="/dashboard/owner/bookings" className="text-sm font-medium text-indigo-600 hover:text-indigo-700">View all</a>
-            </div>
-            <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
-              <div className="overflow-x-auto">
-                <table className="w-full">
-                  <thead className="bg-slate-50">
-                    <tr>
-                      <th className="text-left py-3 px-4 text-xs font-semibold text-slate-500 uppercase tracking-wider">Property / Room</th>
-                      <th className="text-left py-3 px-4 text-xs font-semibold text-slate-500 uppercase tracking-wider">Tenant</th>
-                      <th className="text-left py-3 px-4 text-xs font-semibold text-slate-500 uppercase tracking-wider">Check-in</th>
-                      <th className="text-left py-3 px-4 text-xs font-semibold text-slate-500 uppercase tracking-wider">Status</th>
-                      <th className="text-left py-3 px-4 text-xs font-semibold text-slate-500 uppercase tracking-wider">Amount</th>
-                      <th className="text-right py-3 px-4 text-xs font-semibold text-slate-500 uppercase tracking-wider">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {recentBookings.map((booking) => (
-                      <BookingRow key={booking.id} booking={booking} />
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          </section>
+  const act = async (action, success) => {
+    setBusy(true);
+    try { await action(); setToast({ kind: 'success', message: success }); await load(); }
+    catch (error) { setToast({ kind: 'error', message: error?.message || 'Unable to complete that action.' }); }
+    finally { setBusy(false); }
+  };
+  const rows = (key) => arr(data[key]?.[0]);
+  const sos = rows('sos').filter((item) => ['sent', 'active', 'acknowledged'].includes(item.status));
+  const parcels = rows('parcels');
+  const roll = data.rollCall?.[0] || {};
+  const hs = data.housekeepingSummary?.[0] || {};
+  const occupancy = Array.isArray(data.parkingOccupancy?.[0]) ? data.parkingOccupancy[0] : [];
+  const invoiceRows = rows('invoices').filter((item) => invoiceFilter === 'all' || item.status === invoiceFilter);
+  const filteredParcels = parcels.filter((item) => parcelFilter === 'all' || (parcelFilter === 'overdue' ? rows('overdueParcels').some((row) => row._id === item._id) : parcelFilter === 'pending' ? item.status === 'pending' : item.status === 'picked_up'));
+  const ticketRows = rows('maintenance').filter((item) => ticketFilter === 'all' || item.status === ticketFilter);
 
-          {/* Properties */}
-          <section>
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-lg font-bold text-slate-900">Your Properties</h3>
-              <a href="/dashboard/owner/properties/new" className="text-sm font-medium text-indigo-600 hover:text-indigo-700 flex items-center gap-1">
-                <Plus className="w-3.5 h-3.5" />
-                Add
-              </a>
-            </div>
-            <div className="space-y-4">
-              {properties.map((property) => (
-                <PropertyCard key={property.id} property={property} />
-              ))}
-            </div>
-          </section>
-        </div>
+  const handleTab = (value) => { setTab(value); setSearchParams(value === 'properties' ? {} : { section: value }); setMobileTabs(false); };
+  return <DashboardLayout>
+    <div className="mx-auto max-w-7xl space-y-5 pb-10">
+      <header className="rounded-2xl bg-gradient-to-r from-indigo-900 via-indigo-800 to-slate-900 p-5 text-white shadow-lg sm:p-7"><div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center"><div><p className="text-xs font-bold uppercase tracking-[0.18em] text-indigo-200">Warden command center</p><h1 className="mt-1 text-2xl font-bold sm:text-3xl">Live operations</h1><p className="mt-1 text-sm text-indigo-100">Properties, residents, and front-desk activity at a glance.</p></div><div className="flex items-center gap-2 rounded-xl bg-white/10 px-4 py-2 text-sm"><span className="relative flex h-2.5 w-2.5"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-300 opacity-75" /><span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-emerald-400" /></span>Live data</div></div></header>
 
-        {/* Quick Actions */}
-        <section>
-          <h3 className="text-lg font-bold text-slate-900 mb-4">Quick Actions</h3>
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-            <a href="/dashboard/owner/properties/new" className="bg-white rounded-2xl border border-slate-200 p-5 hover:border-indigo-300 hover:shadow-md transition-all flex flex-col items-center gap-3">
-              <div className="p-3 rounded-xl bg-indigo-50 text-indigo-600">
-                <Plus className="w-5 h-5" />
-              </div>
-              <span className="text-sm font-medium text-slate-700 text-center">Add Property</span>
-            </a>
-            <a href="/dashboard/owner/bookings" className="bg-white rounded-2xl border border-slate-200 p-5 hover:border-sky-300 hover:shadow-md transition-all flex flex-col items-center gap-3">
-              <div className="p-3 rounded-xl bg-sky-50 text-sky-600">
-                <CalendarCheck className="w-5 h-5" />
-              </div>
-              <span className="text-sm font-medium text-slate-700 text-center">Bookings</span>
-            </a>
-            <a href="/dashboard/owner/maintenance" className="bg-white rounded-2xl border border-slate-200 p-5 hover:border-rose-300 hover:shadow-md transition-all flex flex-col items-center gap-3">
-              <div className="p-3 rounded-xl bg-rose-50 text-rose-600">
-                <Wrench className="w-5 h-5" />
-              </div>
-              <span className="text-sm font-medium text-slate-700 text-center">Maintenance</span>
-            </a>
-            <a href="/dashboard/owner/finances" className="bg-white rounded-2xl border border-slate-200 p-5 hover:border-amber-300 hover:shadow-md transition-all flex flex-col items-center gap-3">
-              <div className="p-3 rounded-xl bg-amber-50 text-amber-600">
-                <CreditCard className="w-5 h-5" />
-              </div>
-              <span className="text-sm font-medium text-slate-700 text-center">Finances</span>
-            </a>
-          </div>
-        </section>
-      </div>
-    </DashboardLayout>
-  );
+      {toast && <div role="status" className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm ${toast.kind === 'success' ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-rose-200 bg-rose-50 text-rose-800'}`}><span>{toast.message}</span><button onClick={() => setToast(null)} aria-label="Dismiss"><X className="h-4 w-4" /></button></div>}
+
+      {sos.length > 0 && <Panel title="Active emergency alerts"><div className="space-y-2">{sos.map((alert) => <div key={alert._id} className="flex flex-col gap-3 rounded-xl border border-rose-200 bg-rose-50 p-4 sm:flex-row sm:items-center sm:justify-between"><div className="flex gap-3"><span className="rounded-lg bg-rose-100 p-2 text-rose-700"><Siren className="h-5 w-5" /></span><div><p className="text-sm font-bold text-rose-900">Room {alert.roomNumber || '—'} · {human(alert.category)}</p><p className="mt-1 text-xs text-rose-800">{alert.description} · {human(alert.severity)} severity</p></div></div><div className="flex gap-2">{alert.status !== 'acknowledged' && <button disabled={busy} onClick={() => act(() => operations.acknowledgeSosAlert(alert._id), 'Alert acknowledged.')} className="rounded-lg border border-rose-300 bg-white px-3 py-2 text-xs font-bold text-rose-800">Acknowledge</button>}<button disabled={busy} onClick={() => act(() => operations.resolveSosAlert(alert._id), 'Alert resolved.')} className="rounded-lg bg-rose-700 px-3 py-2 text-xs font-bold text-white">Resolve</button></div></div>)}</div></Panel>}
+
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4"><Metric label="Expected in hostel" value={roll.expectedInHostel ?? '—'} note="Residents expected back" tone="sky" /><Metric label="Away / overdue" value={`${roll.awayCount ?? 0} / ${roll.overdueReturnCount ?? 0}`} note="Outpasses currently out" tone={roll.overdueReturnCount ? 'rose' : 'indigo'} /><Metric label="Housekeeping progress" value={`${hs.completionRatePercent ?? 0}%`} note={`${hs.completed ?? 0} of ${hs.total ?? 0} tasks completed`} tone="amber" /><Metric label="Pending gate parcels" value={parcels.filter((item) => item.status === 'pending').length} note="Awaiting handover" tone="indigo" /></div>
+
+      <Panel title="Quick CSV exports"><div className="flex flex-wrap gap-2">{[['invoices', 'Invoices CSV'], ['roll_call', 'Roll-call CSV'], ['parcels', 'Parcels CSV'], ['parking', 'Parking CSV']].map(([type, label]) => <button key={type} disabled={busy} onClick={() => act(() => operations.downloadCsvReport(type), `${label} downloaded.`)} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50"><Download className="h-4 w-4" />{label}</button>)}</div></Panel>
+
+      <div className="rounded-2xl border border-slate-200 bg-white p-2 shadow-sm"><button onClick={() => setMobileTabs((open) => !open)} className="flex w-full items-center justify-between px-3 py-2 text-left text-sm font-semibold md:hidden">{TABS.find(([id]) => id === tab)?.[1]}<span>☰</span></button><nav className={`${mobileTabs ? 'flex' : 'hidden'} flex-col gap-1 pb-1 md:flex md:flex-row md:pb-0`} aria-label="Owner operations tabs">{TABS.map(([id, label]) => <button key={id} onClick={() => handleTab(id)} className={`rounded-xl px-3 py-2.5 text-left text-sm font-semibold md:text-center ${tab === id ? 'bg-indigo-700 text-white' : 'text-slate-600 hover:bg-slate-100'}`}>{label}</button>)}</nav></div>
+
+      {loading ? <div className="grid gap-4 sm:grid-cols-2"><div className="h-56 animate-pulse rounded-2xl bg-white" /><div className="h-56 animate-pulse rounded-2xl bg-white" /></div> : <>
+        {tab === 'properties' && <div className="space-y-5"><Panel title="My PG properties" action={<button onClick={() => navigate('/owner/properties/new')} className="rounded-xl bg-indigo-700 px-3 py-2 text-xs font-bold text-white">Create property</button>}>{rows('properties').length ? <div className="grid gap-4 md:grid-cols-2">{rows('properties').map((property) => <article key={property._id} className="rounded-xl border border-slate-200 p-4"><div className="flex items-start justify-between gap-3"><div><h4 className="font-bold text-slate-900">{property.name}</h4><p className="mt-1 text-xs text-slate-500">{property.location?.city || '—'} · {human(property.genderType)}</p></div><Pill value={property.isApproved ? 'verified' : 'pending'} /></div><div className="mt-4 grid grid-cols-2 gap-3 rounded-xl bg-slate-50 p-3 text-xs"><span className="text-slate-500">Rooms <b className="ml-1 text-slate-800">{arr(property.rooms).length}</b></span><span className="text-slate-500">Beds available <b className="ml-1 text-slate-800">{arr(property.rooms).reduce((sum, room) => sum + Number(room.availableBeds || 0), 0)}</b></span></div><button onClick={() => navigate(`/owner/properties/${property._id}/edit`)} className="mt-3 rounded-lg border border-indigo-200 px-3 py-2 text-xs font-bold text-indigo-800 hover:bg-indigo-50">Edit property</button></article>)}</div> : <Empty>No properties are linked to this owner account yet. Create a listing to get started.</Empty>}</Panel><Panel title="Weekly menu & location editor" action={<button onClick={() => navigate('/owner/properties/new')} className="text-xs font-bold text-indigo-700">Open property editor →</button>}><p className="text-sm leading-6 text-slate-600">Use the listing editor to manage room inventory, coordinates with the map picker, amenities, house rules, nearby landmarks, and the Monday to Sunday food menu.</p></Panel></div>}
+
+        {tab === 'leases' && <div className="space-y-5"><Panel title="Room transfer queue">{rows('transfers').length ? rows('transfers').map((item) => <Row key={item._id} title={`${item.fromRoom || '—'} → ${item.toRoom || '—'}`} detail={`${item.reason || ''} · effective ${fmt(item.effectiveDate)} · rent adjustment ${currency(item.monthlyRentDelta)} · deposit adjustment ${currency(item.depositDelta)}`} status={item.status}>{item.status === 'pending' && <><button disabled={busy} onClick={() => act(() => operations.reviewTransferRequest(item._id, { status: 'approved', reviewedAt: new Date().toISOString() }), 'Transfer approved.')} className="rounded-lg bg-emerald-700 px-3 py-2 text-xs font-bold text-white">Approve</button><button disabled={busy} onClick={() => act(() => operations.reviewTransferRequest(item._id, { status: 'rejected', reviewedAt: new Date().toISOString() }), 'Transfer rejected.')} className="rounded-lg border border-rose-200 px-3 py-2 text-xs font-bold text-rose-700">Reject</button></>}</Row>) : <Empty>No room transfer requests.</Empty>}</Panel><div className="grid gap-5 xl:grid-cols-2"><Panel title="Active student leases">{rows('leases').length ? rows('leases').map((item) => <Row key={item._id} title={`${item.tenantName || item.tenantId || 'Resident'} · Room ${item.roomNumber || '—'}`} detail={`${item.propertyName || ''} · ${currency(item.monthlyRent)}/month · deposit ${currency(item.securityDeposit)} · lock-in ends ${fmt(item.lockInEndDate)}`} status={item.status} />) : <Empty>No leases are on file.</Empty>}</Panel><Panel title="Rent invoices" action={<select value={invoiceFilter} onChange={(event) => setInvoiceFilter(event.target.value)} className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs"><option value="all">All statuses</option>{['pending', 'paid', 'overdue'].map((value) => <option key={value}>{value}</option>)}</select>}>{invoiceRows.length ? invoiceRows.map((item) => <Row key={item._id} title={`${item.month || 'Invoice'} · ${currency(item.total)}`} detail={`Tenant ${item.tenantName || item.tenantId || '—'} · due ${fmt(item.dueDate)}`} status={item.status} />) : <Empty>No invoices for this filter.</Empty>}</Panel></div><div className="grid gap-5 xl:grid-cols-2"><Form title="Create resident lease" busy={busy} fields={[{ name: 'tenantId', label: 'Student account ID', required: true }, { name: 'tenantName', label: 'Resident name' }, { name: 'propertyName', label: 'Property' }, { name: 'roomNumber', label: 'Room number', required: true }, { name: 'bedLabel', label: 'Bed label' }, { name: 'monthlyRent', label: 'Monthly rent (₹)', type: 'number', min: 0, required: true }, { name: 'securityDeposit', label: 'Security deposit (₹)', type: 'number', min: 0 }, { name: 'startDate', label: 'Lease start', type: 'date', required: true }, { name: 'endDate', label: 'Lease end', type: 'date', required: true }, { name: 'lockInMonths', label: 'Lock-in months', type: 'number', min: 0, defaultValue: 3 }]} onSubmit={(payload) => act(() => operations.createLease({ ...payload, status: 'active' }), 'Lease created.')} /><Form title="Generate monthly invoice" busy={busy} fields={[{ name: 'tenantId', label: 'Student account ID', required: true }, { name: 'tenantName', label: 'Resident name' }, { name: 'month', label: 'Billing month', required: true }, { name: 'rent', label: 'Rent (₹)', type: 'number', min: 0, required: true }, { name: 'utilities', label: 'Utilities (₹)', type: 'number', min: 0, defaultValue: 0 }, { name: 'addOns', label: 'Add-ons (₹)', type: 'number', min: 0, defaultValue: 0 }, { name: 'discounts', label: 'Discounts (₹)', type: 'number', min: 0, defaultValue: 0 }, { name: 'dueDate', label: 'Due date', type: 'date', required: true }]} onSubmit={(payload) => { const total = Number(payload.rent || 0) + Number(payload.utilities || 0) + Number(payload.addOns || 0) - Number(payload.discounts || 0); return act(() => operations.createInvoice({ ...payload, total, status: 'pending' }), 'Invoice generated.'); }} /></div></div>}
+
+        {tab === 'desk' && <div className="space-y-5"><div className="grid gap-5 xl:grid-cols-2"><Form title="Log incoming parcel" busy={busy} fields={[{ name: 'tenantId', label: 'Resident account ID', required: true }, { name: 'roomNumber', label: 'Room number', required: true }, { name: 'recipientName', label: 'Recipient name', required: true }, { name: 'carrier', label: 'Courier carrier', required: true }, { name: 'trackingId', label: 'Tracking ID' }, { name: 'isColdStorage', label: 'Cold storage (yes/no)', options: [{ value: 'false', label: 'No' }, { value: 'true', label: 'Yes' }] }]} onSubmit={(payload) => act(() => operations.logParcel({ ...payload, isColdStorage: payload.isColdStorage === 'true', status: 'pending', receivedAt: new Date().toISOString() }), 'Parcel added to the gate log.')} /><Panel title="Gate parcel log" action={<select value={parcelFilter} onChange={(event) => setParcelFilter(event.target.value)} className="rounded-lg border border-slate-200 px-2 py-1.5 text-xs"><option value="all">All</option><option value="pending">Pending pickup</option><option value="overdue">Overdue</option><option value="picked_up">Picked up</option></select>}>{filteredParcels.length ? filteredParcels.map((item) => <Row key={item._id} title={`${item.recipientName || item.tenantName || 'Resident'} · ${item.carrier || 'Courier'}`} detail={`Room ${item.roomNumber || '—'} · ${item.trackingId || 'No tracking'}${item.isColdStorage ? ' · Cold storage' : ''}`} status={item.status}>{item.status === 'pending' && <button disabled={busy} onClick={() => { const claimantId = window.prompt('Verify the student ID before handover:'); if (claimantId) act(() => operations.markParcelPickedUp(item._id, { claimantId }), 'Parcel marked as picked up.'); }} className="rounded-lg bg-indigo-700 px-3 py-2 text-xs font-bold text-white">Verify & hand over</button>}</Row>) : <Empty>No parcels match this filter.</Empty>}</Panel></div><div className="grid gap-5 xl:grid-cols-2"><Panel title="Outpass approvals & roll-call"><div className="mb-3 grid grid-cols-3 gap-2 text-center"><div className="rounded-lg bg-slate-50 p-2"><b>{roll.expectedInHostel ?? 0}</b><p className="text-[10px] text-slate-500">in hostel</p></div><div className="rounded-lg bg-slate-50 p-2"><b>{roll.awayCount ?? 0}</b><p className="text-[10px] text-slate-500">away</p></div><div className="rounded-lg bg-rose-50 p-2 text-rose-700"><b>{roll.overdueReturnCount ?? 0}</b><p className="text-[10px]">overdue</p></div></div>{rows('outpasses').length ? rows('outpasses').map((item) => <Row key={item._id} title={`${item.tenantName || item.tenantId || 'Resident'} · ${human(item.reason)}`} detail={`${fmt(item.departureTime)} → ${fmt(item.expectedReturnTime)} · ${item.guardianApproved ? 'Guardian approved' : 'Guardian approval pending'}`} status={item.status}>{item.status === 'pending' && <><button disabled={busy} onClick={() => act(() => operations.updateOutpassStatus(item._id, { status: 'approved', reviewedAt: new Date().toISOString() }), 'Outpass approved.')} className="rounded-lg bg-emerald-700 px-3 py-2 text-xs font-bold text-white">Approve</button><button disabled={busy} onClick={() => act(() => operations.updateOutpassStatus(item._id, { status: 'rejected' }), 'Outpass rejected.')} className="rounded-lg border border-rose-200 px-3 py-2 text-xs font-bold text-rose-700">Reject</button></>}{item.status === 'approved' && <button onClick={() => act(() => operations.updateOutpassStatus(item._id, { status: 'checked_out', checkedOutAt: new Date().toISOString() }), 'Resident marked checked out.')} className="rounded-lg bg-indigo-700 px-3 py-2 text-xs font-bold text-white">Mark checked out</button>}{['checked_out', 'overdue'].includes(item.status) && <button onClick={() => act(() => operations.updateOutpassStatus(item._id, { status: 'returned', returnedAt: new Date().toISOString() }), 'Resident marked returned.')} className="rounded-lg bg-sky-700 px-3 py-2 text-xs font-bold text-white">Mark returned</button>}</Row>) : <Empty>No pending outpasses.</Empty>}</Panel><div className="space-y-5"><Form title="Publish a hostel notice" busy={busy} fields={[{ name: 'title', label: 'Title', required: true }, { name: 'priority', label: 'Priority', options: [{ value: 'normal', label: 'Normal' }, { value: 'urgent', label: 'Urgent' }] }, { name: 'message', label: 'Announcement', type: 'textarea', wide: true, required: true }]} onSubmit={(payload) => act(() => operations.createAnnouncement(payload), 'Notice published to resident noticeboards.')} /><Panel title="Current notices">{rows('announcements').length ? rows('announcements').map((item) => <Row key={item._id} title={item.title} detail={item.message} status={item.priority} />) : <Empty>No notices published yet.</Empty>}</Panel></div></div></div>}
+
+        {tab === 'inspections' && <div className="space-y-5"><div className="grid gap-5 xl:grid-cols-2"><Panel title="Handover inspection records">{rows('inspections').length ? rows('inspections').map((item) => <Row key={item._id} title={`Room ${item.roomId} · ${human(item.inspectionType)}`} detail={`${fmt(item.inspectedAt)} · ${arr(item.items).length} inventory items`} status={item.inspectionType} />) : <Empty>No inspection records have been added.</Empty>}</Panel><Form title="Record room inspection" description="Separate inventory item names with commas. New entries are recorded in good condition; update condition and replacement cost using the note fields below." busy={busy} fields={[{ name: 'roomId', label: 'Room', required: true }, { name: 'tenantId', label: 'Student account ID', required: true }, { name: 'inspectionType', label: 'Inspection type', options: ['move_in', 'move_out'].map((value) => ({ value, label: human(value) })) }, { name: 'items', label: 'Items, comma separated', type: 'textarea', wide: true, defaultValue: 'Bed, Study Table, Chair, Ceiling Fan, Geyser, Wardrobe', required: true }]} onSubmit={(payload) => { const items = String(payload.items).split(',').map((name) => ({ name: name.trim(), condition: 'good', replacementCost: 0 })); return act(() => operations.createInspection({ roomId: payload.roomId, tenantId: payload.tenantId, inspectionType: payload.inspectionType, inspectedAt: new Date().toISOString(), items }), 'Inspection checklist saved.'); }} /></div><div className="grid gap-5 xl:grid-cols-2"><Form title="Compare move-in and move-out condition" description="Use normal wear-and-tear comparisons to apply 50% repair and 100% replacement charges." busy={busy} fields={[{ name: 'moveInItems', label: 'Move-in inventory JSON', type: 'textarea', wide: true, defaultValue: '[{"name":"Bed","condition":"good","replacementCost":8000}]', required: true }, { name: 'moveOutItems', label: 'Move-out inventory JSON', type: 'textarea', wide: true, defaultValue: '[{"name":"Bed","condition":"damaged","replacementCost":8000}]', required: true }]} submitLabel="Compare inventories" onSubmit={async (payload) => { try { const result = await operations.compareInspections({ moveInItems: JSON.parse(payload.moveInItems), moveOutItems: JSON.parse(payload.moveOutItems) }); setSettlement(result); setToast({ kind: 'success', message: `Damage comparison ready: ${currency(result.totalDamageCharge)} deductions.` }); } catch (error) { setToast({ kind: 'error', message: error?.message || 'Use valid inventory JSON.' }); } }} /><Form title="Move-out settlement calculator" description="Enter amounts and move-out dates to calculate the refundable deposit or remaining balance." busy={busy} fields={[{ name: 'tenantId', label: 'Student account ID', required: true }, { name: 'securityDeposit', label: 'Security deposit (₹)', type: 'number', min: 0, required: true }, { name: 'unpaidRent', label: 'Unpaid rent (₹)', type: 'number', min: 0, defaultValue: 0 }, { name: 'utilityDues', label: 'Utility dues (₹)', type: 'number', min: 0, defaultValue: 0 }, { name: 'damageDeductions', label: 'Damage deductions (₹)', type: 'number', min: 0, defaultValue: 0 }, { name: 'noticeShortfallPenalty', label: 'Notice penalty (₹)', type: 'number', min: 0, defaultValue: 0 }, { name: 'cleaningFee', label: 'Cleaning fee (₹)', type: 'number', min: 0, defaultValue: 0 }]} submitLabel="Calculate & settle" onSubmit={(payload) => act(async () => { const result = await operations.settleMoveOut({ ...payload, tenantId: payload.tenantId }); setSettlement(result); return result; }, 'Move-out settlement saved.')} /></div>{settlement && <Panel title="Settlement result"><div className="grid gap-3 sm:grid-cols-3"><div><p className="text-xs text-slate-500">Status</p><Pill value={settlement.settlementStatus || 'comparison ready'} /></div><div><p className="text-xs text-slate-500">Refundable deposit</p><p className="text-xl font-bold">{currency(settlement.refundableAmount ?? settlement.totalDamageCharge)}</p></div><div><p className="text-xs text-slate-500">Balance due</p><p className="text-xl font-bold">{currency(settlement.additionalBalanceOwed)}</p></div></div></Panel>}</div>}
+
+        {tab === 'facilities' && <div className="space-y-5"><div className="grid gap-5 xl:grid-cols-2"><Panel title="Maintenance ticket board" action={<select value={ticketFilter} onChange={(event) => setTicketFilter(event.target.value)} className="rounded-lg border border-slate-200 px-2 py-1.5 text-xs"><option value="all">All statuses</option>{['open', 'in_progress', 'resolved', 'closed'].map((value) => <option key={value}>{value}</option>)}</select>}>{ticketRows.length ? ticketRows.map((item) => <Row key={item._id} title={`${human(item.category)} · ${item.priority || 'normal'}`} detail={item.description} status={item.status}>{['open', 'in_progress'].includes(item.status) && <button disabled={busy} onClick={() => act(() => operations.updateMaintenanceStatus(item._id, { status: item.status === 'open' ? 'in_progress' : 'resolved', resolutionNotes: item.status === 'in_progress' ? 'Resolved by warden' : undefined }), 'Maintenance status updated.')} className="rounded-lg bg-indigo-700 px-3 py-2 text-xs font-bold text-white">{item.status === 'open' ? 'Start work' : 'Mark resolved'}</button>}</Row>) : <Empty>No tickets for this filter.</Empty>}</Panel><Panel title="Housekeeping tracker">{rows('housekeeping').length ? rows('housekeeping').map((item) => <Row key={item._id} title={`Room ${item.roomNumber || '—'} · ${human(item.cleaningType)}`} detail={`${fmt(item.scheduledDate)} · ${human(item.slot)}`} status={item.status}>{item.status !== 'completed' && <button disabled={busy} onClick={() => act(() => operations.updateHousekeepingStatus(item._id, { status: item.status === 'scheduled' ? 'in_progress' : 'completed' }), 'Housekeeping task updated.')} className="rounded-lg bg-indigo-700 px-3 py-2 text-xs font-bold text-white">{item.status === 'scheduled' ? 'Start' : 'Complete'}</button>}</Row>) : <Empty>No cleaning requests are scheduled.</Empty>}</Panel></div><div className="grid gap-5 xl:grid-cols-2"><Panel title="Parking bay occupancy"><div className="space-y-4">{occupancy.map((bay) => <div key={bay.vehicleType}><div className="mb-1 flex justify-between text-xs"><span className="font-semibold">{human(bay.vehicleType)}</span><span className="text-slate-500">{bay.active} / {bay.capacity} permits</span></div><div className="h-2.5 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-indigo-600" style={{ width: `${bay.percent}%` }} /></div></div>)}</div><div className="mt-4 border-t border-slate-100 pt-3">{rows('parking').map((item) => <Row key={item._id} title={`${human(item.vehicleType)} · ${item.registrationNumber || 'No plate'}`} status={item.status} />)}</div></Panel><Panel title="Appliance rental summary"><div className="grid grid-cols-2 gap-3"><div className="rounded-xl bg-indigo-50 p-4"><p className="text-xs text-indigo-700">Active rentals</p><p className="mt-1 text-2xl font-bold">{rows('appliances').filter((item) => item.status === 'active').length}</p></div><div className="rounded-xl bg-emerald-50 p-4"><p className="text-xs text-emerald-700">Monthly recurring</p><p className="mt-1 text-2xl font-bold">{currency(data.applianceSummary?.[0]?.monthlyTotal)}</p></div></div><p className="mt-3 text-sm text-slate-600">Security deposits held: <b>{currency(data.applianceSummary?.[0]?.depositTotal)}</b></p>{rows('appliances').map((item) => <Row key={item._id} title={human(item.applianceType)} detail={`${currency(item.monthlyFee)} per month · deposit ${currency(item.deposit)}`} status={item.status} />)}</Panel></div></div>}
+      </>}
+    </div>
+  </DashboardLayout>;
 };
 
 export default OwnerDashboard;
