@@ -32,21 +32,16 @@ const userSchema = new mongoose.Schema(
     role: {
       type: String,
       enum: {
-        values: ['seeker', 'owner', 'admin'],
-        message: 'Role must be seeker, owner, or admin',
+        values: ['student', 'owner', 'admin'],
+        message: 'Role must be student, owner, or admin',
       },
-      default: 'seeker',
+      default: 'student',
     },
-    isVerified: {
-      type: Boolean,
-      default: false,
+    roomNumber: {
+      type: String,
+      trim: true,
+      default: '',
     },
-    savedProperties: [
-      {
-        type: mongoose.Schema.Types.ObjectId,
-        ref: 'Property',
-      },
-    ],
   },
   {
     timestamps: true,

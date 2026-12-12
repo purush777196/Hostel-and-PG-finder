@@ -4,7 +4,10 @@ export const AUTH_TOKEN_KEY = 'token';
 export const AUTH_UNAUTHORIZED_EVENT = 'auth:unauthorized';
 
 // Get base URL from environment or default to local backend
-const baseURL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api';
+const configuredApiUrl = import.meta.env.VITE_API_URL || import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000';
+const baseURL = configuredApiUrl.replace(/\/$/, '').endsWith('/api')
+  ? configuredApiUrl.replace(/\/$/, '')
+  : `${configuredApiUrl.replace(/\/$/, '')}/api`;
 
 const api = axios.create({
   baseURL,
