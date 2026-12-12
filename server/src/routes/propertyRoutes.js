@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
-import { tempOwnerAuth } from '../middleware/tempOwnerAuth.js';
+import { protect, authorize } from '../middleware/authMiddleware.js';
 import { validateObjectId } from '../middleware/validateObjectId.js';
 import { validatePropertyPayload } from '../middleware/validatePropertyPayload.js';
 import { validateBedUpdate } from '../middleware/validateBedUpdate.js';
@@ -26,6 +26,7 @@ import {
 
 const router = Router();
 const writeLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, max: 30 });
+const ownerAuth = [protect, authorize('owner', 'admin')];
 
 router.use(
   rateLimit({
@@ -40,19 +41,19 @@ router.use(sanitizeRequest);
 
 router.post(
   '/',
-  tempOwnerAuth,
+  ...ownerAuth,
   writeLimiter,
   uploadPropertyImages,
   sanitizePropertyBody,
   validatePropertyPayload,
   createProperty
 );
-router.get('/my-listings', tempOwnerAuth, validatePagination(), getMyProperties);
-router.get('/analytics', tempOwnerAuth, getOwnerAnalytics);
+router.get('/my-listings', ...ownerAuth, validatePagination(), getMyProperties);
+router.get('/analytics', ...ownerAuth, getOwnerAnalytics);
 router.get('/:id', validateObjectId('id'), getPropertyById);
 router.put(
   '/:id',
-  tempOwnerAuth,
+  ...ownerAuth,
   validateObjectId('id'),
   uploadPropertyImages,
   sanitizePropertyBody,
@@ -61,29 +62,29 @@ router.put(
 );
 router.patch(
   '/:id/status',
-  tempOwnerAuth,
+  ...ownerAuth,
   validateObjectId('id'),
   validateStatusUpdate,
   updatePropertyStatus
 );
 router.patch(
   '/:id/beds',
-  tempOwnerAuth,
+  ...ownerAuth,
   validateObjectId('id'),
   validateBedUpdate,
   updateBedAvailability
 );
 router.post(
   '/:id/verification-docs',
-  tempOwnerAuth,
+  ...ownerAuth,
   writeLimiter,
   validateObjectId('id'),
   uploadVerificationDocs,
   validateVerificationDoc,
   addVerificationDocs
 );
-router.delete('/:id/verification-docs/:docId', tempOwnerAuth, deleteVerificationDoc);
-router.delete('/:id', tempOwnerAuth, validateObjectId('id'), deleteProperty);
+router.delete('/:id/verification-docs/:docId', ...ownerAuth, deleteVerificationDoc);
+router.delete('/:id', ...ownerAuth, validateObjectId('id'), deleteProperty);
 
 router.use(handleUploadError);
 

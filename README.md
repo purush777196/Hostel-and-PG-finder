@@ -27,10 +27,10 @@ client/
 server/
   scripts/                  Demo data seed script
   src/config/               Database connection
-  src/controllers/           HTTP request handlers
+  src/controllers/           HTTP request handlers, including student and owner operations
   src/middleware/            Auth, validation, security, and error handling
-  src/models/                User, Property, Booking, and Review models
-  src/routes/                REST API route groups
+  src/models/                User, Property, Booking, Review, and resident operation records
+  src/routes/                REST API route groups, including /api/operations
   src/services/              Booking, review, upload, and admin services
   src/utils/                 Reusable domain and validation helpers
   tests/                     Unit and route integration tests
@@ -40,7 +40,7 @@ docs/                        Architecture and developer notes
 
 ## Features by role
 
-The codebase has role based dashboards and domain helpers for the broader workflows below. These bullets describe the intended product capabilities; several workflows are still represented by UI concepts and reusable helpers rather than complete end to end screens and persistent routes. The current API supports account operations, property creation and detail lookup, bookings, reviews, and property moderation.
+The student and owner dashboards connect to role protected `/api/operations/*` routes backed by MongoDB operation records. Properties use the dedicated property model and API. The product scope below groups the actions available in each dashboard.
 
 ### Public discovery
 
@@ -135,6 +135,7 @@ All routes are mounted under `/api`. Protected routes require a bearer JWT unles
 | `/api/bookings` | `POST /`, `GET /my`, `GET /owner`, `PATCH /:id/status` | Booking and visit requests and status changes |
 | `/api/reviews` | `GET /:propertyId`, `POST /:propertyId`, `PATCH /:reviewId`, `DELETE /:reviewId` | Property reviews and moderation actions |
 | `/api/admin` | `GET /dashboard`, `GET /properties/pending`, `PATCH /properties/:id/approve`, `PATCH /properties/:id/reject` | Admin dashboard and property verification |
+| `/api/operations` | Student resident operations plus owner/warden leases, invoices, room transfers, parcels, outpasses, inspections, move-out, maintenance, housekeeping, SOS, announcements, parking, and CSV export routes | Student and owner operations, scoped to the authenticated account |
 | `/api/health` | `GET /` | Service health check |
 
 ## Tests and production build
